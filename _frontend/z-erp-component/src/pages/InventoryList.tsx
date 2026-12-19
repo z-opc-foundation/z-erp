@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, InputNumber, message, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
 import { ReloadOutlined, SwapOutlined } from '@ant-design/icons';
 import { inventoryApi, materialApi, warehouseApi } from '../services/api';
 
@@ -139,7 +139,7 @@ const InventoryList: React.FC = () => {
                                     rowKey="id"
                                     dataSource={rows}
                                     loading={loading}
-                                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                                     locale={{ emptyText: <EmptyState title="暂无库存记录" description="采购收货或手工入库后这里会出现库存" /> }}
                                     columns={[
                                         { title: 'ID', dataIndex: 'id', width: 60 },
@@ -159,7 +159,7 @@ const InventoryList: React.FC = () => {
                                     rowKey="id"
                                     dataSource={records}
                                     loading={loading}
-                                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
+                                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                                     locale={{ emptyText: <EmptyState title="暂无库存流水" /> }}
                                     columns={[
                                         { title: 'ID', dataIndex: 'id', width: 60 },
