@@ -14,7 +14,7 @@
 
 - 所有业务 bean（7 个 ServiceImpl、7 个 Controller、Advice、Config）通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 以 FQCN 显式注册，**刻意不用 `@ComponentScan`**（避免宿主双注册）。
 - 数据源：`ErpModuleDataSource extends ModuleDataSourceTemplate`，`buildDataSource(env, "erp")` 读 `z.base.db.erp.*`（回落 `z.base.db.default.*`）；`@MapperScan(basePackages="com.zifang.z.erp.core.domain.mapper", sqlSessionFactoryRef="sqlSessionFactoryErp")`。
-- 事务：`ErpTransactionManagerConfig` 提供 `transactionManagerErp`（`DataSourceTransactionManager` 绑 `dataSourceErp`）；采购收货 / 销售发货 / 建单 / 删草稿标注 `@Transactional(transactionManager = "transactionManagerErp", rollbackFor = Exception.class)`。
+- 事务：`ErpTransactionManagerConfig` 提供 `transactionManagerErp`（经 `ModuleDataSourceTemplate.buildTransactionManager(dataSourceErp)` 构建，绑 `dataSourceErp`）；采购收货 / 销售发货 / 建单 / 删草稿标注 `@Transactional(transactionManager = "transactionManagerErp", rollbackFor = Exception.class)`。
 - `z-erp-admin` 的 `application.yml` 排除 `DataSourceAutoConfiguration`、`DataSourceTransactionManagerAutoConfiguration`、`DruidDataSourceAutoConfigure`、`MybatisPlusAutoConfiguration` 四项自动装配。
 - 写路径不依赖数据库默认值：`createTime/updateTime` 在 Service 层手工赋值；ID 由 `@TableId(type=IdType.AUTO)` 回填。
 

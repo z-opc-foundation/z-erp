@@ -23,6 +23,6 @@ public class ErpModuleDataSource extends ModuleDataSourceTemplate {
 
     @Bean("sqlSessionFactoryErp")
     public MybatisSqlSessionFactoryBean sqlSessionFactory(DataSource dataSourceErp) throws Exception {
-        return buildSqlSessionFactory(dataSourceErp);
+        return buildSqlSessionFactory(dataSourceErp, "com.zifang.z.erp.core.domain.entity");
     }
 }

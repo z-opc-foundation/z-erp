@@ -1,20 +1,13 @@
 package com.zifang.z.erp.test;
 
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zifang.z.erp.admin.ZErpAdminApplication;
-import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -49,25 +42,6 @@ class ErpIsolatedWriteChainTest {
             .connectTimeout(Duration.ofSeconds(5)).build();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    @Configuration
-    @MapperScan(basePackages = "com.zifang.z.erp.core.domain.mapper", sqlSessionFactoryRef = "sqlSessionFactoryErp")
-    static class H2ErpDataSourceConfig {
-        @Bean(name = "dataSourceErp")
-        public DataSource dataSourceErp() {
-            JdbcDataSource ds = new JdbcDataSource();
-            ds.setURL(H2_URL);
-            ds.setUser("sa");
-            return ds;
-        }
-
-        @Bean(name = "sqlSessionFactoryErp")
-        public MybatisSqlSessionFactoryBean sqlSessionFactoryErp(DataSource dataSourceErp) throws Exception {
-            MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
-            factory.setDataSource(dataSourceErp);
-            return factory;
-        }
-    }
-
     @BeforeAll
     static void start() throws Exception {
         String ddl = Files.readString(Path.of("src/test/resources/h2-schema.sql"), StandardCharsets.UTF_8);
@@ -79,12 +53,19 @@ class ErpIsolatedWriteChainTest {
                 }
             }
         }
-        SpringApplication app = new SpringApplication(ZErpAdminApplication.class, H2ErpDataSourceConfig.class);
+        // 走 z-boot-datasource-starter 的 jdbc-url 直配分支（H2 不再需要手写 DataSource / 排除 ErpModuleDataSource）
+        SpringApplication app = new SpringApplication(ZErpAdminApplication.class);
         context = app.run(
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--z.ext.console.enabled=false",
-                "--spring.autoconfigure.exclude=com.zifang.z.erp.web.config.ErpModuleDataSource");
+                "--z.base.db.erp.jdbc-url=" + H2_URL,
+                "--z.base.db.erp.driver-class-name=org.h2.Driver",
+                "--z.base.db.erp.username=sa",
+                "--z.base.db.erp.password=",
+                "--z.base.db.erp.initial-size=1",
+                "--z.base.db.erp.min-idle=1",
+                "--z.base.db.erp.max-active=5");
         port = ((WebServerApplicationContext) context).getWebServer().getPort();
     }
 
