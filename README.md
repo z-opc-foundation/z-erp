@@ -1,0 +1,122 @@
+# z-erp
+
+> 进销存（ERP）—— 物料 / 供应商 / 仓库 / 库存 / 库存流水 / 采购单 / 销售单 9 表 + 总览统计，一个依赖拿到全套 `/api/erp/**` 与 `/z-erp/*` 前端面；采购收货入库、销售发货校验库存并扣减（事务回滚）。
+
+---
+
+## 基本信息
+
+| 字段 | 值 |
+|------|-----|
+| **仓库** | `z-erp`（根 POM `packaging=pom`，聚合 3 个模块：core / web / admin） |
+| **Maven 坐标** | `io.github.yuku123:z-erp` / `:z-erp-core` / `:z-erp-web` / `:z-erp-admin` |
+| **当前版本** | `1.0.0`（根 POM `<revision>` + `flatten-maven-plugin:1.7.3` oss 模式） |
+| **父项目** | `io.github.yuku123:z-boot-parent:1.2.6`（`<relativePath/>`） |
+| **Java / Spring** | Java 17 · Spring Boot 3.5.x（由父链下发） |
+| **默认端口** | `8085`（`z-erp-admin` 可执行管理端）；前端 suit dev `3019` |
+| **前端包** | `@yuku123/z-erp-component`（组件包）+ `@yuku123/z-erp-suit`（独立壳，private） |
+| **License** | MIT |
+
+---
+
+## 能力清单
+
+| 能力 | 类 | 说明 |
+|------|----|------|
+| 物料管理 | `ErpMaterialServiceImpl` · `MaterialController` | CRUD + keyword/category/status 筛选；物料编码唯一；安全库存阈值 |
+| 供应商 | `ErpSupplierServiceImpl` · `SupplierController` | CRUD + keyword/status 筛选；供应商编码唯一 |
+| 仓库管理 | `ErpWarehouseServiceImpl` · `WarehouseController` | CRUD + keyword/status 筛选；仓库下有库存记录时拒绝删除 |
+| 库存管理 | `ErpInventoryServiceImpl` · `InventoryController` | 库存列表/单仓单物料查询；手工入库/出库（校验库存充足）；流水按仓库/物料/类型筛选 |
+| 采购单 | `ErpPurchaseOrderServiceImpl` · `PurchaseOrderController` | 下单 DRAFT → 收货入库 RECEIVED（逐条写库存 + IN 流水，事务）/ 取消 / 仅草稿可删；自动单号 `PO...` 与金额汇总 |
+| 销售单 | `ErpSalesOrderServiceImpl` · `SalesOrderController` | 下单 DRAFT → 发货出库 SHIPPED（**校验库存充足后逐条扣减 + OUT 流水，事务，不足整体回滚**）/ 取消 / 仅草稿可删；自动单号 `SO...` 与金额汇总 |
+| 总览统计 | `ErpDashboardServiceImpl` · `DashboardController` | 物料/供应商/仓库数、库存总量、低库存预警清单、采购/销售按状态计数与金额、出入库总量、最近 5 条流水 |
+| 模块装配 | `ErpAutoConfiguration` · `ErpModuleDataSource` · `ErpTransactionManagerConfig` · `AutoConfiguration.imports` | 宿主无需 `@ComponentScan`；`dataSourceErp` + `sqlSessionFactoryErp` + `transactionManagerErp` + `@MapperScan` |
+| 异常透传 | `ErpExceptionAdvice` | 最高优先级 `@RestControllerAdvice`，`ErpBusinessException` 原样透传 code/message |
+
+---
+
+## 项目结构
+
+```
+z-erp/
+├── pom.xml
+├── z-erp-core/     # entity / mapper / service 接口与实现 / ErpBusinessException
+├── z-erp-web/      # Controller + DTO + AutoConfiguration + DataSource + TransactionManager + ExceptionAdvice + imports
+├── z-erp-admin/    # ZErpAdminApplication + ErpWebMvcConfig(SPA) + application.yml + H2 集成测试
+├── _frontend/
+│   ├── z-erp-component/   # @yuku123/z-erp-component（pages + menu + DOC）
+│   └── z-erp-suit/        # 独立运行壳（dev 3019，/api → 8085），不发布
+├── _doc/
+│   ├── 001_arch/          # 架构与接口文档
+│   └── 002_deploy/init/   # MySQL DDL
+├── build-tools/           # safe-vite-plugin.mjs
+├── Dockerfile
+├── LICENSE (MIT)
+├── push.sh
+└── README.md
+```
+
+---
+
+## 快速开始
+
+### 1. 初始化数据库（MySQL 8）
+
+```bash
+mysql -h 127.0.0.1 -uroot -p -e "CREATE DATABASE IF NOT EXISTS z_erp DEFAULT CHARSET utf8mb4;"
+mysql -h 127.0.0.1 -uroot -p z_erp < _doc/002_deploy/init/schema.sql
+```
+
+### 2. 构建（含前端打包进 fat jar）
+
+```bash
+# 需要 JDK 17 + Maven 3.9+
+mvn -DskipTests package
+java -jar z-erp-admin/target/z-erp-admin-1.0.0.jar
+```
+
+访问 `http://localhost:8085/z-erp/`。环境变量：`ZERP_DB_HOST/PORT/NAME/USER/PASSWORD`（默认 `127.0.0.1:3306/z_erp root 空密码`）。
+
+### 3. 本地开发
+
+```bash
+# 后端
+mvn -pl z-erp-admin -am spring-boot:run -DskipTests   # 或 IDE 跑 ZErpAdminApplication
+
+# 前端（dev 代理 /api → localhost:8085）
+cd _frontend/z-erp-component && npm install --registry=https://registry.npmjs.org && npm run build
+cd ../z-erp-suit && npm install --registry=https://registry.npmjs.org && npx vite
+# 访问 http://localhost:3019/z-erp/
+```
+
+suit 登录页为构建期 mock 门闩：`VITE_MOCK_USER=admin VITE_MOCK_PASSWORD=admin npx vite` 开启，未配置则恒不接受登录（待 SSO 接入）。
+
+### 4. 测试
+
+```bash
+mvn test   # z-erp-admin 的 ErpIsolatedWriteChainTest：H2 内存库 + 真实 HTTP 全链路
+```
+
+测试覆盖：建物料/供应商/仓库 → 采购下单 → 收货入库（库存 + IN 流水）→ 销售下单 → 发货扣减（OUT 流水）→ 库存不足发货被拒且订单保持 DRAFT → 多行部分不足整体回滚 → 取消/删除草稿 → 总览统计 → 手工出库/仓库删除保护。
+
+---
+
+## 接入宿主
+
+```xml
+<dependency>
+  <groupId>io.github.yuku123</groupId>
+  <artifactId>z-erp-web</artifactId>
+  <version>1.0.0</version>
+</dependency>
+```
+
+宿主 `application.yml` 配 `z.base.db.erp.*`（或回落 `z.base.db.default.*`）；业务 bean 由 `AutoConfiguration.imports` 以 FQCN 注册，不依赖 `@ComponentScan`。前端挂 `@yuku123/z-erp-component/pages` 的 `routes`（`/z-erp/*`），侧栏菜单引 `@yuku123/z-erp-component/menu` 的 `ERP_SUB_MENU`。
+
+注意：`@Transactional(transactionManager = "transactionManagerErp")` 绑定本模块数据源；宿主若排除了 `DataSourceTransactionManagerAutoConfiguration`，`ErpTransactionManagerConfig` 会提供该事务管理器。
+
+---
+
+## License
+
+[MIT](./LICENSE) © z-opc-foundation

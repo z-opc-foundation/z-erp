@@ -1,0 +1,21 @@
+# 业务 bean 全部走 FQCN 显式注册，刻意不用 @ComponentScan：
+# 宿主若也扫到本包会双注册，同类型 bean 出现两份 => NoUniqueBeanDefinitionException。
+# 每一条都是「缺了就 NoSuchBeanDefinitionException」的硬依赖，不可删减。
+com.zifang.z.erp.web.config.ErpAutoConfiguration
+com.zifang.z.erp.web.config.ErpModuleDataSource
+com.zifang.z.erp.web.config.ErpTransactionManagerConfig
+com.zifang.z.erp.web.config.ErpExceptionAdvice
+com.zifang.z.erp.core.service.impl.ErpMaterialServiceImpl
+com.zifang.z.erp.core.service.impl.ErpSupplierServiceImpl
+com.zifang.z.erp.core.service.impl.ErpWarehouseServiceImpl
+com.zifang.z.erp.core.service.impl.ErpInventoryServiceImpl
+com.zifang.z.erp.core.service.impl.ErpPurchaseOrderServiceImpl
+com.zifang.z.erp.core.service.impl.ErpSalesOrderServiceImpl
+com.zifang.z.erp.core.service.impl.ErpDashboardServiceImpl
+com.zifang.z.erp.web.api.MaterialController
+com.zifang.z.erp.web.api.SupplierController
+com.zifang.z.erp.web.api.WarehouseController
+com.zifang.z.erp.web.api.InventoryController
+com.zifang.z.erp.web.api.PurchaseOrderController
+com.zifang.z.erp.web.api.SalesOrderController
+com.zifang.z.erp.web.api.DashboardController

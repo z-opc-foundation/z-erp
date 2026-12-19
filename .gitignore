@@ -1,0 +1,76 @@
+# ---------- macOS ----------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ---------- Java / Maven ----------
+target/
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+.flattened-pom.xml
+**/.flattened-pom.xml
+dependency-reduced-pom.xml
+mvnw
+mvnw.cmd
+.mvn/wrapper/maven-wrapper.jar
+
+# ---------- IDE ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# ---------- Secrets (Central Portal publish) ----------
+# 与 z-boot / z-schedule / z-config 同一口径：凭证只在仓库根的 .env + 仓库内的 .gnupg，
+# 台账唯一源在 z-opc-foundation-lead/004_重要秘钥。
+.env
+.gnupg/
+**/.gnupg/
+
+# ---------- Node (_frontend/) ----------
+_frontend/**/node_modules/
+_frontend/**/dist/
+_frontend/**/.vite/
+_frontend/**/.mvn-node/
+node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- Logs / scratch ----------
+logs/
+**/logs/
+*.log
+*.log.*
+*.swp
+*.swo
+*.bak
+*.tmp
+*.orig
+*.rej
+
+/.cache/
+**/__pycache__/
+*.pyc
+
+# 2026-10-30 SB3 火车发版配套：「只移不删」产生的构建备份目录
+# （本机安全闸拦 vite emptyOutDir 的批量删除 ⇒ 构建脚本改为 mv 出 dist.bak-*）
+dist.bak-*/
+**/dist.bak-*/
+workspace.stale-*/
+**/workspace.stale-*/
+
+# ============ vite 构建旧产物（沙箱删除闸 ⇒ 只移不删，遗留带时间戳的兄弟目录） ============
+dist.stale-*/
+**/dist.stale-*/
