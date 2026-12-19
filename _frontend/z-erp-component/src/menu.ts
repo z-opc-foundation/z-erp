@@ -18,4 +18,8 @@ export const ERP_SUB_MENU: ErpSubMenuItem[] = [
     { key: 'inventory', label: '库存管理', title: '库存查询/出入库/流水' },
     { key: 'purchase', label: '采购单', title: '采购下单与收货入库' },
     { key: 'sales', label: '销售单', title: '销售下单与发货出库' },
+    { key: 'purchase-return', label: '采购退货', title: '采购退货单与退货出库' },
+    { key: 'sales-return', label: '销售退货', title: '销售退货单与退货入库' },
+    { key: 'transfer', label: '库存调拨', title: '仓库间库存调拨' },
+    { key: 'stocktake', label: '库存盘点', title: '账面实盘比对与差异调整' },
 ];

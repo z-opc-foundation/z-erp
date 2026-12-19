@@ -4,15 +4,23 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zifang.z.erp.core.domain.entity.ErpInventoryDO;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpPurchaseOrderDO;
+import com.zifang.z.erp.core.domain.entity.ErpPurchaseReturnDO;
 import com.zifang.z.erp.core.domain.entity.ErpSalesOrderDO;
+import com.zifang.z.erp.core.domain.entity.ErpSalesReturnDO;
+import com.zifang.z.erp.core.domain.entity.ErpStocktakeDO;
+import com.zifang.z.erp.core.domain.entity.ErpStockTransferDO;
 import com.zifang.z.erp.core.domain.entity.ErpStockRecordDO;
 import com.zifang.z.erp.core.domain.entity.ErpSupplierDO;
 import com.zifang.z.erp.core.domain.entity.ErpWarehouseDO;
 import com.zifang.z.erp.core.domain.mapper.ErpInventoryMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpMaterialMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpPurchaseOrderMapper;
+import com.zifang.z.erp.core.domain.mapper.ErpPurchaseReturnMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpSalesOrderMapper;
+import com.zifang.z.erp.core.domain.mapper.ErpSalesReturnMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpStockRecordMapper;
+import com.zifang.z.erp.core.domain.mapper.ErpStockTransferMapper;
+import com.zifang.z.erp.core.domain.mapper.ErpStocktakeMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpSupplierMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpWarehouseMapper;
 import com.zifang.z.erp.core.service.ErpDashboardService;
@@ -46,6 +54,14 @@ public class ErpDashboardServiceImpl implements ErpDashboardService {
     private ErpPurchaseOrderMapper purchaseOrderMapper;
     @Resource
     private ErpSalesOrderMapper salesOrderMapper;
+    @Resource
+    private ErpPurchaseReturnMapper purchaseReturnMapper;
+    @Resource
+    private ErpSalesReturnMapper salesReturnMapper;
+    @Resource
+    private ErpStockTransferMapper stockTransferMapper;
+    @Resource
+    private ErpStocktakeMapper stocktakeMapper;
 
     @Override
     public Map<String, Object> stats() {
@@ -126,6 +142,69 @@ public class ErpDashboardServiceImpl implements ErpDashboardService {
         stats.put("totalSalesOrders", salesOrders.size());
         stats.put("salesByStatus", salesByStatus);
         stats.put("totalSalesAmount", salesAmount);
+
+        // 采购退货：按状态 + 非取消总额
+        List<ErpPurchaseReturnDO> purchaseReturns = purchaseReturnMapper.selectList(new QueryWrapper<>());
+        Map<String, Object> purchaseReturnByStatus = initStatusMap(
+                ErpPurchaseReturnDO.STATUS_DRAFT, ErpPurchaseReturnDO.STATUS_RETURNED, ErpPurchaseReturnDO.STATUS_CANCELLED);
+        BigDecimal purchaseReturnAmount = BigDecimal.ZERO;
+        for (ErpPurchaseReturnDO r : purchaseReturns) {
+            Map<String, Object> bucket = (Map<String, Object>) purchaseReturnByStatus.get(r.getStatus());
+            if (bucket != null) {
+                bucket.put("count", ((Integer) bucket.get("count")) + 1);
+                bucket.put("amount", ((BigDecimal) bucket.get("amount")).add(nvl(r.getTotalAmount())));
+            }
+            if (!ErpPurchaseReturnDO.STATUS_CANCELLED.equals(r.getStatus())) {
+                purchaseReturnAmount = purchaseReturnAmount.add(nvl(r.getTotalAmount()));
+            }
+        }
+        stats.put("totalPurchaseReturns", purchaseReturns.size());
+        stats.put("purchaseReturnByStatus", purchaseReturnByStatus);
+        stats.put("totalPurchaseReturnAmount", purchaseReturnAmount);
+
+        // 销售退货：按状态 + 非取消总额
+        List<ErpSalesReturnDO> salesReturns = salesReturnMapper.selectList(new QueryWrapper<>());
+        Map<String, Object> salesReturnByStatus = initStatusMap(
+                ErpSalesReturnDO.STATUS_DRAFT, ErpSalesReturnDO.STATUS_RETURNED, ErpSalesReturnDO.STATUS_CANCELLED);
+        BigDecimal salesReturnAmount = BigDecimal.ZERO;
+        for (ErpSalesReturnDO r : salesReturns) {
+            Map<String, Object> bucket = (Map<String, Object>) salesReturnByStatus.get(r.getStatus());
+            if (bucket != null) {
+                bucket.put("count", ((Integer) bucket.get("count")) + 1);
+                bucket.put("amount", ((BigDecimal) bucket.get("amount")).add(nvl(r.getTotalAmount())));
+            }
+            if (!ErpSalesReturnDO.STATUS_CANCELLED.equals(r.getStatus())) {
+                salesReturnAmount = salesReturnAmount.add(nvl(r.getTotalAmount()));
+            }
+        }
+        stats.put("totalSalesReturns", salesReturns.size());
+        stats.put("salesReturnByStatus", salesReturnByStatus);
+        stats.put("totalSalesReturnAmount", salesReturnAmount);
+
+        // 库存调拨 / 库存盘点：按状态计数
+        List<ErpStockTransferDO> transfers = stockTransferMapper.selectList(new QueryWrapper<>());
+        Map<String, Object> transferByStatus = initStatusMap(
+                ErpStockTransferDO.STATUS_DRAFT, ErpStockTransferDO.STATUS_DONE, ErpStockTransferDO.STATUS_CANCELLED);
+        for (ErpStockTransferDO t : transfers) {
+            Map<String, Object> bucket = (Map<String, Object>) transferByStatus.get(t.getStatus());
+            if (bucket != null) {
+                bucket.put("count", ((Integer) bucket.get("count")) + 1);
+            }
+        }
+        stats.put("totalStockTransfers", transfers.size());
+        stats.put("transferByStatus", transferByStatus);
+
+        List<ErpStocktakeDO> stocktakes = stocktakeMapper.selectList(new QueryWrapper<>());
+        Map<String, Object> stocktakeByStatus = initStatusMap(
+                ErpStocktakeDO.STATUS_DRAFT, ErpStocktakeDO.STATUS_DONE, ErpStocktakeDO.STATUS_CANCELLED);
+        for (ErpStocktakeDO s0 : stocktakes) {
+            Map<String, Object> bucket = (Map<String, Object>) stocktakeByStatus.get(s0.getStatus());
+            if (bucket != null) {
+                bucket.put("count", ((Integer) bucket.get("count")) + 1);
+            }
+        }
+        stats.put("totalStocktakes", stocktakes.size());
+        stats.put("stocktakeByStatus", stocktakeByStatus);
 
         // 出入库流水总量
         List<ErpStockRecordDO> records = stockRecordMapper.selectList(new QueryWrapper<>());

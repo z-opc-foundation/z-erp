@@ -1,6 +1,6 @@
 # z-erp
 
-> 进销存（ERP）—— 物料 / 供应商 / 仓库 / 库存 / 库存流水 / 采购单 / 销售单 9 表 + 总览统计，一个依赖拿到全套 `/api/erp/**` 与 `/z-erp/*` 前端面；采购收货入库、销售发货校验库存并扣减（事务回滚）。
+> 进销存（ERP）—— 物料 / 供应商 / 仓库 / 库存 / 库存流水 / 采购单 / 销售单 / 采购退货 / 销售退货 / 库存调拨 / 库存盘点 17 表 + 总览统计，一个依赖拿到全套 `/api/erp/**` 与 `/z-erp/*` 前端面；采购收货入库、销售发货、退货出入库、调拨与盘点差异调整全部校验库存并走事务回滚。
 
 ---
 
@@ -29,7 +29,11 @@
 | 库存管理 | `ErpInventoryServiceImpl` · `InventoryController` | 库存列表/单仓单物料查询；手工入库/出库（校验库存充足）；流水按仓库/物料/类型筛选 |
 | 采购单 | `ErpPurchaseOrderServiceImpl` · `PurchaseOrderController` | 下单 DRAFT → 收货入库 RECEIVED（逐条写库存 + IN 流水，事务）/ 取消 / 仅草稿可删；自动单号 `PO...` 与金额汇总 |
 | 销售单 | `ErpSalesOrderServiceImpl` · `SalesOrderController` | 下单 DRAFT → 发货出库 SHIPPED（**校验库存充足后逐条扣减 + OUT 流水，事务，不足整体回滚**）/ 取消 / 仅草稿可删；自动单号 `SO...` 与金额汇总 |
-| 总览统计 | `ErpDashboardServiceImpl` · `DashboardController` | 物料/供应商/仓库数、库存总量、低库存预警清单、采购/销售按状态计数与金额、出入库总量、最近 5 条流水 |
+| 采购退货 | `ErpPurchaseReturnServiceImpl` · `PurchaseReturnController` | 退货单 DRAFT（`PR...`）→ 退货出库 RETURNED（逐条扣库存 + OUT 流水 `PURCHASE_RETURN`，库存不足整体回滚）/ 取消 / 仅草稿可删 |
+| 销售退货 | `ErpSalesReturnServiceImpl` · `SalesReturnController` | 退货单 DRAFT（`SR...`）→ 退货入库 RETURNED（逐条加库存 + IN 流水 `SALE_RETURN`）/ 取消 / 仅草稿可删 |
+| 库存调拨 | `ErpStockTransferServiceImpl` · `StockTransferController` | 调拨单 DRAFT（`TR...`，源仓≠目标仓）→ 完成调拨 DONE（源仓 OUT + 目标仓 IN 写两条 `TRANSFER` 流水，事务）/ 取消 / 仅草稿可删 |
+| 库存盘点 | `ErpStocktakeServiceImpl` · `StocktakeController` | 盘点单 DRAFT（`ST...`，按仓库库存生成账面快照）→ 录入实盘数（刷新差异）→ 完成盘点 DONE（盘盈 IN / 盘亏 OUT 写 `STOCKTAKE` 流水）/ 取消 / 仅草稿可删 |
+| 总览统计 | `ErpDashboardServiceImpl` · `DashboardController` | 物料/供应商/仓库数、库存总量、低库存预警清单、采购/销售按状态计数与金额、采购/销售退货按状态计数与金额、调拨/盘点按状态计数、出入库总量、最近 5 条流水 |
 | 模块装配 | `ErpAutoConfiguration` · `ErpModuleDataSource` · `ErpTransactionManagerConfig` · `AutoConfiguration.imports` | 宿主无需 `@ComponentScan`；`dataSourceErp` + `sqlSessionFactoryErp` + `transactionManagerErp` + `@MapperScan` |
 | 异常透传 | `ErpExceptionAdvice` | 最高优先级 `@RestControllerAdvice`，`ErpBusinessException` 原样透传 code/message |
 

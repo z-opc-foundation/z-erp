@@ -4,7 +4,7 @@
 
 | 模块 | 职责 | 关键类 |
 |------|------|--------|
-| `z-erp-core` | 领域模型、Mapper、业务服务 | `ErpMaterialDO` / `ErpSupplierDO` / `ErpWarehouseDO` / `ErpInventoryDO` / `ErpStockRecordDO` / `ErpPurchaseOrderDO` / `ErpPurchaseItemDO` / `ErpSalesOrderDO` / `ErpSalesItemDO` + 9 个 `*Mapper` + 7 个 `*ServiceImpl` + `ErpBusinessException` + `ErpOrderItemCommand` / `ErpPurchaseOrderDetail` / `ErpSalesOrderDetail` |
+| `z-erp-core` | 领域模型、Mapper、业务服务 | `ErpMaterialDO` / `ErpSupplierDO` / `ErpWarehouseDO` / `ErpInventoryDO` / `ErpStockRecordDO` / `ErpPurchaseReturnDO` / `ErpPurchaseReturnItemDO` / `ErpSalesReturnDO` / `ErpSalesReturnItemDO` / `ErpStockTransferDO` / `ErpStockTransferItemDO` / `ErpStocktakeDO` / `ErpStocktakeItemDO` / `ErpPurchaseOrderDO` / `ErpPurchaseItemDO` / `ErpSalesOrderDO` / `ErpSalesItemDO` + 9 个 `*Mapper` + 7 个 `*ServiceImpl` + `ErpBusinessException` + `ErpOrderItemCommand` / `ErpPurchaseOrderDetail` / `ErpSalesOrderDetail` |
 | `z-erp-web` | REST 接口、数据源装配、事务管理器、自动配置、异常透传 | `MaterialController` / `SupplierController` / `WarehouseController` / `InventoryController` / `PurchaseOrderController` / `SalesOrderController` / `DashboardController`；`ErpModuleDataSource`；`ErpTransactionManagerConfig`；`ErpAutoConfiguration`；`ErpExceptionAdvice`；`AutoConfiguration.imports` |
 | `z-erp-admin` | 可执行管理端（fat jar 含前端静态资源） | `ZErpAdminApplication`；`ErpWebMvcConfig`（SPA 回落 `/z-erp/**`）；`application.yml`（8085） |
 | `_frontend/z-erp-component` | 可复用 React 组件包 `@yuku123/z-erp-component` | `ERPApp`、`Dashboard`、`MaterialList`、`SupplierList`、`WarehouseList`、`InventoryList`、`PurchaseList`、`SalesList`、`ComponentDoc`、`services/api.ts` |

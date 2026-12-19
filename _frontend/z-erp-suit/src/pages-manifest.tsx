@@ -5,10 +5,14 @@ import {
     DashboardOutlined,
     HomeOutlined,
     ReadOutlined,
+    RestOutlined,
+    RollbackOutlined,
+    SafetyCertificateOutlined,
     SendOutlined,
     ShopOutlined,
     ShoppingCartOutlined,
     SwapOutlined,
+    SwapRightOutlined,
 } from '@ant-design/icons'
 import HomePage from './HomePage'
 import { routes } from '@yuku123/z-erp-component/pages'
@@ -26,6 +30,10 @@ export const menuItems: MenuItem[] = [
     { key: `${P}/z-erp/inventory`, label: '库存管理', icon: <SwapOutlined />, desc: '库存查询/出入库/流水' },
     { key: `${P}/z-erp/purchase`, label: '采购单', icon: <ShoppingCartOutlined />, desc: '采购下单与收货入库' },
     { key: `${P}/z-erp/sales`, label: '销售单', icon: <SendOutlined />, desc: '销售下单与发货出库' },
+    { key: `${P}/z-erp/purchase-return`, label: '采购退货', icon: <RollbackOutlined />, desc: '采购退货单与退货出库' },
+    { key: `${P}/z-erp/sales-return`, label: '销售退货', icon: <RestOutlined />, desc: '销售退货单与退货入库' },
+    { key: `${P}/z-erp/transfer`, label: '库存调拨', icon: <SwapRightOutlined />, desc: '仓库间库存调拨' },
+    { key: `${P}/z-erp/stocktake`, label: '库存盘点', icon: <SafetyCertificateOutlined />, desc: '账面实盘比对与差异调整' },
     // 组件文档恒为末项
     { key: `${P}/z-erp/docs`, label: '组件文档', icon: <ReadOutlined />, desc: '本组件包说明' },
 ]

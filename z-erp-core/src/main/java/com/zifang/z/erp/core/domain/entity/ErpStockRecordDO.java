@@ -42,7 +42,7 @@ public class ErpStockRecordDO implements Serializable {
     @BizField(name = "变动后数量", type = BizField.FieldType.DECIMAL)
     private BigDecimal afterQty;
 
-    /** 来源类型 PURCHASE|SALE|ADJUST */
+    /** 来源类型 PURCHASE|SALE|ADJUST|PURCHASE_RETURN|SALE_RETURN|TRANSFER|STOCKTAKE */
     @BizField(name = "来源类型", type = BizField.FieldType.STRING)
     private String refType;
 

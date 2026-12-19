@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS z_erp_stock_record (
     quantity DECIMAL(18, 2) NOT NULL COMMENT '变动数量',
     before_qty DECIMAL(18, 2) DEFAULT NULL COMMENT '变动前数量',
     after_qty DECIMAL(18, 2) DEFAULT NULL COMMENT '变动后数量',
-    ref_type VARCHAR(16) DEFAULT NULL COMMENT '来源类型 PURCHASE|SALE|ADJUST',
+    ref_type VARCHAR(32) DEFAULT NULL COMMENT '来源类型 PURCHASE|SALE|ADJUST|PURCHASE_RETURN|SALE_RETURN|TRANSFER|STOCKTAKE',
     ref_id BIGINT DEFAULT NULL COMMENT '来源单据ID',
     remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
     operator VARCHAR(64) DEFAULT NULL COMMENT '操作人',
@@ -135,3 +135,109 @@ CREATE TABLE IF NOT EXISTS z_erp_sales_item (
     create_time DATETIME DEFAULT NULL COMMENT '创建时间',
     KEY idx_sales_item_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 销售单明细';
+
+CREATE TABLE IF NOT EXISTS z_erp_purchase_return (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    return_no VARCHAR(64) NOT NULL COMMENT '退货单号',
+    order_id BIGINT DEFAULT NULL COMMENT '关联采购单ID',
+    supplier_id BIGINT NOT NULL COMMENT '供应商ID',
+    warehouse_id BIGINT NOT NULL COMMENT '退货出库仓库ID',
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT|RETURNED|CANCELLED',
+    total_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '总金额',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    owner VARCHAR(64) DEFAULT NULL COMMENT '经办人',
+    returned_time DATETIME DEFAULT NULL COMMENT '退货时间',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    UNIQUE KEY uk_purchase_return_no (return_no),
+    KEY idx_purchase_return_supplier (supplier_id),
+    KEY idx_purchase_return_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 采购退货单';
+
+CREATE TABLE IF NOT EXISTS z_erp_purchase_return_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    return_id BIGINT NOT NULL COMMENT '退货单ID',
+    material_id BIGINT NOT NULL COMMENT '物料ID',
+    quantity DECIMAL(18, 2) NOT NULL COMMENT '数量',
+    unit_price DECIMAL(18, 2) DEFAULT NULL COMMENT '单价',
+    amount DECIMAL(18, 2) DEFAULT NULL COMMENT '小计金额',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    KEY idx_purchase_return_item_return (return_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 采购退货单明细';
+
+CREATE TABLE IF NOT EXISTS z_erp_sales_return (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    return_no VARCHAR(64) NOT NULL COMMENT '退货单号',
+    order_id BIGINT DEFAULT NULL COMMENT '关联销售单ID',
+    customer_name VARCHAR(128) NOT NULL COMMENT '客户名称',
+    warehouse_id BIGINT NOT NULL COMMENT '退货入库仓库ID',
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT|RETURNED|CANCELLED',
+    total_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '总金额',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    owner VARCHAR(64) DEFAULT NULL COMMENT '经办人',
+    returned_time DATETIME DEFAULT NULL COMMENT '退货时间',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    UNIQUE KEY uk_sales_return_no (return_no),
+    KEY idx_sales_return_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 销售退货单';
+
+CREATE TABLE IF NOT EXISTS z_erp_sales_return_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    return_id BIGINT NOT NULL COMMENT '退货单ID',
+    material_id BIGINT NOT NULL COMMENT '物料ID',
+    quantity DECIMAL(18, 2) NOT NULL COMMENT '数量',
+    unit_price DECIMAL(18, 2) DEFAULT NULL COMMENT '单价',
+    amount DECIMAL(18, 2) DEFAULT NULL COMMENT '小计金额',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    KEY idx_sales_return_item_return (return_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 销售退货单明细';
+
+CREATE TABLE IF NOT EXISTS z_erp_stock_transfer (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    transfer_no VARCHAR(64) NOT NULL COMMENT '调拨单号',
+    from_warehouse_id BIGINT NOT NULL COMMENT '源仓库ID',
+    to_warehouse_id BIGINT NOT NULL COMMENT '目标仓库ID',
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT|DONE|CANCELLED',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    owner VARCHAR(64) DEFAULT NULL COMMENT '经办人',
+    transferred_time DATETIME DEFAULT NULL COMMENT '调拨完成时间',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    UNIQUE KEY uk_stock_transfer_no (transfer_no),
+    KEY idx_stock_transfer_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 库存调拨单';
+
+CREATE TABLE IF NOT EXISTS z_erp_stock_transfer_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    transfer_id BIGINT NOT NULL COMMENT '调拨单ID',
+    material_id BIGINT NOT NULL COMMENT '物料ID',
+    quantity DECIMAL(18, 2) NOT NULL COMMENT '调拨数量',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    KEY idx_stock_transfer_item_transfer (transfer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 库存调拨单明细';
+
+CREATE TABLE IF NOT EXISTS z_erp_stocktake (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    stocktake_no VARCHAR(64) NOT NULL COMMENT '盘点单号',
+    warehouse_id BIGINT NOT NULL COMMENT '盘点仓库ID',
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT|DONE|CANCELLED',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    owner VARCHAR(64) DEFAULT NULL COMMENT '经办人',
+    done_time DATETIME DEFAULT NULL COMMENT '盘点完成时间',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    UNIQUE KEY uk_stocktake_no (stocktake_no),
+    KEY idx_stocktake_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 库存盘点单';
+
+CREATE TABLE IF NOT EXISTS z_erp_stocktake_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    stocktake_id BIGINT NOT NULL COMMENT '盘点单ID',
+    material_id BIGINT NOT NULL COMMENT '物料ID',
+    book_qty DECIMAL(18, 2) DEFAULT NULL COMMENT '账面数量',
+    actual_qty DECIMAL(18, 2) DEFAULT NULL COMMENT '实盘数量',
+    diff_qty DECIMAL(18, 2) DEFAULT NULL COMMENT '差异数量（实盘-账面）',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    KEY idx_stocktake_item_stocktake (stocktake_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ERP 库存盘点单明细';

@@ -111,3 +111,96 @@ CREATE TABLE IF NOT EXISTS z_erp_sales_item (
     amount DECIMAL(18, 2),
     create_time DATETIME
 );
+
+CREATE TABLE IF NOT EXISTS z_erp_purchase_return (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    return_no VARCHAR(64) NOT NULL,
+    order_id BIGINT,
+    supplier_id BIGINT NOT NULL,
+    warehouse_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    total_amount DECIMAL(18, 2),
+    remark VARCHAR(255),
+    owner VARCHAR(64),
+    returned_time DATETIME,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_purchase_return_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    return_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    quantity DECIMAL(18, 2) NOT NULL,
+    unit_price DECIMAL(18, 2),
+    amount DECIMAL(18, 2),
+    create_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_sales_return (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    return_no VARCHAR(64) NOT NULL,
+    order_id BIGINT,
+    customer_name VARCHAR(128) NOT NULL,
+    warehouse_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    total_amount DECIMAL(18, 2),
+    remark VARCHAR(255),
+    owner VARCHAR(64),
+    returned_time DATETIME,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_sales_return_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    return_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    quantity DECIMAL(18, 2) NOT NULL,
+    unit_price DECIMAL(18, 2),
+    amount DECIMAL(18, 2),
+    create_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_stock_transfer (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    transfer_no VARCHAR(64) NOT NULL,
+    from_warehouse_id BIGINT NOT NULL,
+    to_warehouse_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    remark VARCHAR(255),
+    owner VARCHAR(64),
+    transferred_time DATETIME,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_stock_transfer_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    transfer_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    quantity DECIMAL(18, 2) NOT NULL,
+    create_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_stocktake (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    stocktake_no VARCHAR(64) NOT NULL,
+    warehouse_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    remark VARCHAR(255),
+    owner VARCHAR(64),
+    done_time DATETIME,
+    create_time DATETIME,
+    update_time DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS z_erp_stocktake_item (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    stocktake_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    book_qty DECIMAL(18, 2),
+    actual_qty DECIMAL(18, 2),
+    diff_qty DECIMAL(18, 2),
+    create_time DATETIME
+);

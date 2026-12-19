@@ -143,6 +143,115 @@ export interface ErpSalesOrderDetail {
     items: ErpSalesItem[];
 }
 
+export interface ErpPurchaseReturn {
+    id?: number;
+    returnNo?: string;
+    orderId?: number;
+    supplierId: number;
+    warehouseId: number;
+    status?: string;
+    totalAmount?: number;
+    remark?: string;
+    owner?: string;
+    returnedTime?: string;
+    createTime?: string;
+    updateTime?: string;
+}
+
+export interface ErpPurchaseReturnItem {
+    id?: number;
+    returnId?: number;
+    materialId: number;
+    quantity: number;
+    unitPrice?: number;
+    amount?: number;
+}
+
+export interface ErpPurchaseReturnDetail {
+    order: ErpPurchaseReturn;
+    items: ErpPurchaseReturnItem[];
+}
+
+export interface ErpSalesReturn {
+    id?: number;
+    returnNo?: string;
+    orderId?: number;
+    customerName: string;
+    warehouseId: number;
+    status?: string;
+    totalAmount?: number;
+    remark?: string;
+    owner?: string;
+    returnedTime?: string;
+    createTime?: string;
+    updateTime?: string;
+}
+
+export interface ErpSalesReturnItem {
+    id?: number;
+    returnId?: number;
+    materialId: number;
+    quantity: number;
+    unitPrice?: number;
+    amount?: number;
+}
+
+export interface ErpSalesReturnDetail {
+    order: ErpSalesReturn;
+    items: ErpSalesReturnItem[];
+}
+
+export interface ErpStockTransfer {
+    id?: number;
+    transferNo?: string;
+    fromWarehouseId: number;
+    toWarehouseId: number;
+    status?: string;
+    remark?: string;
+    owner?: string;
+    transferredTime?: string;
+    createTime?: string;
+    updateTime?: string;
+}
+
+export interface ErpStockTransferItem {
+    id?: number;
+    transferId?: number;
+    materialId: number;
+    quantity: number;
+}
+
+export interface ErpStockTransferDetail {
+    transfer: ErpStockTransfer;
+    items: ErpStockTransferItem[];
+}
+
+export interface ErpStocktake {
+    id?: number;
+    stocktakeNo?: string;
+    warehouseId: number;
+    status?: string;
+    remark?: string;
+    owner?: string;
+    doneTime?: string;
+    createTime?: string;
+    updateTime?: string;
+}
+
+export interface ErpStocktakeItem {
+    id?: number;
+    stocktakeId?: number;
+    materialId: number;
+    bookQty?: number;
+    actualQty?: number;
+    diffQty?: number;
+}
+
+export interface ErpStocktakeDetail {
+    stocktake: ErpStocktake;
+    items: ErpStocktakeItem[];
+}
+
 export interface StockChangePayload {
     warehouseId: number;
     materialId: number;
@@ -216,6 +325,56 @@ export const salesApi = {
         request.post('/erp/sales/ship', null, { params: { id, operator } }),
     cancel: (id: number) => request.post('/erp/sales/cancel', null, { params: { id } }),
     remove: (id: number) => request.post('/erp/sales/delete', null, { params: { id } }),
+};
+
+export const purchaseReturnApi = {
+    list: (params?: { keyword?: string; supplierId?: number; status?: string }) =>
+        request.get('/erp/purchase-return/list', { params }),
+    get: (id: number) => request.get('/erp/purchase-return/get', { params: { id } }),
+    add: (data: { order: Partial<ErpPurchaseReturn>; items: ErpOrderItemCommand[] }) =>
+        request.post('/erp/purchase-return/add', data),
+    returnOut: (id: number, operator?: string) =>
+        request.post('/erp/purchase-return/return-out', null, { params: { id, operator } }),
+    cancel: (id: number) => request.post('/erp/purchase-return/cancel', null, { params: { id } }),
+    remove: (id: number) => request.post('/erp/purchase-return/delete', null, { params: { id } }),
+};
+
+export const salesReturnApi = {
+    list: (params?: { keyword?: string; customerName?: string; status?: string }) =>
+        request.get('/erp/sales-return/list', { params }),
+    get: (id: number) => request.get('/erp/sales-return/get', { params: { id } }),
+    add: (data: { order: Partial<ErpSalesReturn>; items: ErpOrderItemCommand[] }) =>
+        request.post('/erp/sales-return/add', data),
+    returnIn: (id: number, operator?: string) =>
+        request.post('/erp/sales-return/return-in', null, { params: { id, operator } }),
+    cancel: (id: number) => request.post('/erp/sales-return/cancel', null, { params: { id } }),
+    remove: (id: number) => request.post('/erp/sales-return/delete', null, { params: { id } }),
+};
+
+export const stockTransferApi = {
+    list: (params?: { keyword?: string; fromWarehouseId?: number; toWarehouseId?: number; status?: string }) =>
+        request.get('/erp/stock-transfer/list', { params }),
+    get: (id: number) => request.get('/erp/stock-transfer/get', { params: { id } }),
+    add: (data: { transfer: Partial<ErpStockTransfer>; items: ErpOrderItemCommand[] }) =>
+        request.post('/erp/stock-transfer/add', data),
+    complete: (id: number, operator?: string) =>
+        request.post('/erp/stock-transfer/complete', null, { params: { id, operator } }),
+    cancel: (id: number) => request.post('/erp/stock-transfer/cancel', null, { params: { id } }),
+    remove: (id: number) => request.post('/erp/stock-transfer/delete', null, { params: { id } }),
+};
+
+export const stocktakeApi = {
+    list: (params?: { keyword?: string; warehouseId?: number; status?: string }) =>
+        request.get('/erp/stocktake/list', { params }),
+    get: (id: number) => request.get('/erp/stocktake/get', { params: { id } }),
+    add: (data: { stocktake: Partial<ErpStocktake>; items?: { materialId: number; actualQty?: number }[] }) =>
+        request.post('/erp/stocktake/add', data),
+    updateItems: (id: number, items: { materialId: number; actualQty: number }[]) =>
+        request.post('/erp/stocktake/update-items', { items }, { params: { id } }),
+    complete: (id: number, operator?: string) =>
+        request.post('/erp/stocktake/complete', null, { params: { id, operator } }),
+    cancel: (id: number) => request.post('/erp/stocktake/cancel', null, { params: { id } }),
+    remove: (id: number) => request.post('/erp/stocktake/delete', null, { params: { id } }),
 };
 
 export const dashboardApi = {

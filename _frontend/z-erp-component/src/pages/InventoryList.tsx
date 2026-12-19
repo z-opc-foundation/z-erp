@@ -8,6 +8,10 @@ const REF_LABEL: Record<string, string> = {
     PURCHASE: '采购',
     SALE: '销售',
     ADJUST: '手工',
+    PURCHASE_RETURN: '采购退货',
+    SALE_RETURN: '销售退货',
+    TRANSFER: '调拨',
+    STOCKTAKE: '盘点',
 };
 
 /** 库存管理：路径 /z-erp/inventory（库存查询 + 手工出入库 + 流水） */

@@ -7,6 +7,10 @@ import WarehouseList from './pages/WarehouseList';
 import InventoryList from './pages/InventoryList';
 import PurchaseList from './pages/PurchaseList';
 import SalesList from './pages/SalesList';
+import PurchaseReturnList from './pages/PurchaseReturnList';
+import SalesReturnList from './pages/SalesReturnList';
+import StockTransferList from './pages/StockTransferList';
+import StocktakeList from './pages/StocktakeList';
 import ComponentDoc from './pages/ComponentDoc';
 import { dashboardApi } from './services/api';
 import { erpBase, ErpBaseProvider } from './erpBase';
@@ -81,6 +85,18 @@ const ERPApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
                 break;
             case 'sales':
                 content = <SalesList />;
+                break;
+            case 'purchase-return':
+                content = <PurchaseReturnList />;
+                break;
+            case 'sales-return':
+                content = <SalesReturnList />;
+                break;
+            case 'transfer':
+                content = <StockTransferList />;
+                break;
+            case 'stocktake':
+                content = <StocktakeList />;
                 break;
             default:
                 content = <Navigate to={`${base}/dashboard`} replace />;

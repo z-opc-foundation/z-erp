@@ -69,3 +69,49 @@
 | 方法 | 路径 | 返回 |
 |------|------|------|
 | GET | `/stats` | `{ totalMaterials, totalSuppliers, totalWarehouses, totalInventoryRecords, totalInventoryQuantity, lowStockCount, lowStockMaterials[{materialId, code, name, unit, safetyStock, currentQuantity}], totalPurchaseOrders, purchaseByStatus:{DRAFT/RECEIVED/CANCELLED:{count, amount}}, totalPurchaseAmount, totalSalesOrders, salesByStatus:{DRAFT/SHIPPED/CANCELLED:{count, amount}}, totalSalesAmount, totalStockInQuantity, totalStockOutQuantity, recentRecords[] }` |
+
+
+## 采购退货 `/api/erp/purchase-return`
+
+| 方法 | 路径 | 参数 | 返回 |
+|------|------|------|------|
+| GET | `/list` | query: keyword, supplierId, status（可选） | `ErpPurchaseReturnDO[]` |
+| GET | `/get` | query: id | `{order, items}` |
+| POST | `/add` | body: `{order: {...}, items: [{materialId, quantity, unitPrice}]}` | `{order, items}`（DRAFT，状态 DRAFT→RETURNED） |
+| POST | `/return-out` | query: id, operator（可选） | `{order, items}`（扣库存写 OUT 流水 `PURCHASE_RETURN`） |
+| POST | `/cancel` / `/delete` | query: id | 仅 DRAFT |
+
+## 销售退货 `/api/erp/sales-return`
+
+| 方法 | 路径 | 参数 | 返回 |
+|------|------|------|------|
+| GET | `/list` | query: keyword, customerName, status（可选） | `ErpSalesReturnDO[]` |
+| GET | `/get` | query: id | `{order, items}` |
+| POST | `/add` | body: `{order: {...}, items: [{materialId, quantity, unitPrice}]}` | `{order, items}`（DRAFT） |
+| POST | `/return-in` | query: id, operator（可选） | `{order, items}`（加库存写 IN 流水 `SALE_RETURN`） |
+| POST | `/cancel` / `/delete` | query: id | 仅 DRAFT |
+
+## 库存调拨 `/api/erp/stock-transfer`
+
+| 方法 | 路径 | 参数 | 返回 |
+|------|------|------|------|
+| GET | `/list` | query: keyword, fromWarehouseId, toWarehouseId, status（可选） | `ErpStockTransferDO[]` |
+| GET | `/get` | query: id | `{transfer, items}` |
+| POST | `/add` | body: `{transfer: {fromWarehouseId, toWarehouseId, ...}, items: [{materialId, quantity}]}` | `{transfer, items}`（DRAFT） |
+| POST | `/complete` | query: id, operator（可选） | `{transfer, items}`（源仓 OUT + 目标仓 IN，`TRANSFER` 流水） |
+| POST | `/cancel` / `/delete` | query: id | 仅 DRAFT |
+
+## 库存盘点 `/api/erp/stocktake`
+
+| 方法 | 路径 | 参数 | 返回 |
+|------|------|------|------|
+| GET | `/list` | query: keyword, warehouseId, status（可选） | `ErpStocktakeDO[]` |
+| GET | `/get` | query: id | `{stocktake, items}` |
+| POST | `/add` | body: `{stocktake: {warehouseId, ...}, items?: [{materialId, actualQty}]}` | `{stocktake, items}`（DRAFT，按库存生成 bookQty） |
+| POST | `/update-items` | query: id; body: `{items: [{materialId, actualQty}]}` | `{stocktake, items}`（刷新 diffQty） |
+| POST | `/complete` | query: id, operator（可选） | `{stocktake, items}`（盘盈 IN / 盘亏 OUT，`STOCKTAKE` 流水） |
+| POST | `/cancel` / `/delete` | query: id | 仅 DRAFT |
+
+## 总览扩展字段
+
+`/api/erp/dashboard/stats` 在原有字段上追加：`totalPurchaseReturns, purchaseReturnByStatus, totalPurchaseReturnAmount, totalSalesReturns, salesReturnByStatus, totalSalesReturnAmount, totalStockTransfers, transferByStatus, totalStocktakes, stocktakeByStatus`。

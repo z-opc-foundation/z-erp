@@ -19,3 +19,11 @@ com.zifang.z.erp.web.api.InventoryController
 com.zifang.z.erp.web.api.PurchaseOrderController
 com.zifang.z.erp.web.api.SalesOrderController
 com.zifang.z.erp.web.api.DashboardController
+com.zifang.z.erp.core.service.impl.ErpPurchaseReturnServiceImpl
+com.zifang.z.erp.core.service.impl.ErpSalesReturnServiceImpl
+com.zifang.z.erp.core.service.impl.ErpStockTransferServiceImpl
+com.zifang.z.erp.core.service.impl.ErpStocktakeServiceImpl
+com.zifang.z.erp.web.api.PurchaseReturnController
+com.zifang.z.erp.web.api.SalesReturnController
+com.zifang.z.erp.web.api.StockTransferController
+com.zifang.z.erp.web.api.StocktakeController

@@ -27,6 +27,10 @@ const REF_LABEL: Record<string, string> = {
     PURCHASE: '采购',
     SALE: '销售',
     ADJUST: '手工',
+    PURCHASE_RETURN: '采购退货',
+    SALE_RETURN: '销售退货',
+    TRANSFER: '调拨',
+    STOCKTAKE: '盘点',
 };
 
 const num = (v: any) => Number(v) || 0;
@@ -122,6 +126,41 @@ const Dashboard: React.FC = () => {
                         <Statistic title="销售总额（不含取消）" value={num(stats.totalSalesAmount)} precision={2} />
                         <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>
                             销售单共 {num(stats.totalSalesOrders)} 张
+                        </div>
+                    </Card>
+                </Col>
+            </Row>
+
+            <Row gutter={16} style={{ marginBottom: 16 }}>
+                <Col span={6}>
+                    <Card>
+                        <Statistic title="采购退货（不含取消）" value={num(stats.totalPurchaseReturnAmount)} precision={2} />
+                        <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>
+                            退货单 {num(stats.totalPurchaseReturns)} 张
+                        </div>
+                    </Card>
+                </Col>
+                <Col span={6}>
+                    <Card>
+                        <Statistic title="销售退货（不含取消）" value={num(stats.totalSalesReturnAmount)} precision={2} />
+                        <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>
+                            退货单 {num(stats.totalSalesReturns)} 张
+                        </div>
+                    </Card>
+                </Col>
+                <Col span={6}>
+                    <Card>
+                        <Statistic title="库存调拨单" value={num(stats.totalStockTransfers)} />
+                        <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>
+                            已调拨 {num(stats.transferByStatus?.DONE?.count)} · 草稿 {num(stats.transferByStatus?.DRAFT?.count)}
+                        </div>
+                    </Card>
+                </Col>
+                <Col span={6}>
+                    <Card>
+                        <Statistic title="库存盘点单" value={num(stats.totalStocktakes)} />
+                        <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>
+                            已完成 {num(stats.stocktakeByStatus?.DONE?.count)} · 盘点中 {num(stats.stocktakeByStatus?.DRAFT?.count)}
                         </div>
                     </Card>
                 </Col>
