@@ -13,6 +13,7 @@ import StockTransferList from './pages/StockTransferList';
 import StocktakeList from './pages/StocktakeList';
 import ComponentDoc from './pages/ComponentDoc';
 import { dashboardApi } from './services/api';
+import { ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { erpBase, ErpBaseProvider } from './erpBase';
 
 /**
@@ -28,9 +29,12 @@ const ERPApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
     const base = mountPath ?? erpBase(pathname);
     const isDocs = /\/docs\/?$/.test(pathname);
 
+    const [probeEpoch, setProbeEpoch] = useState(0);
+
     useEffect(() => {
         if (isDocs) return;
         let cancelled = false;
+        setBackend('checking');
         dashboardApi
             .stats()
             .then(() => {
@@ -42,19 +46,22 @@ const ERPApp: React.FC<{ mountPath?: string }> = ({ mountPath }) => {
         return () => {
             cancelled = true;
         };
-    }, [isDocs]);
+    }, [isDocs, probeEpoch]);
 
     let content: React.ReactNode;
     if (isDocs) {
         content = <ComponentDoc />;
     } else if (backend === 'checking') {
-        content = null;
+        content = <LoadingState variant="detail" rows={4} />;
     } else if (backend === 'missing') {
         content = (
-            <div style={{ padding: 24, color: '#64748b' }}>
-                <h3 style={{ margin: '0 0 8px' }}>z-erp 后端暂不可达</h3>
-                <p style={{ margin: 0 }}>请确认 z-erp-admin 已启动（默认端口 8085），或 <a href={`${base}/docs`}>查看组件文档</a>。</p>
-            </div>
+            <ErrorState
+                variant="full"
+                title="z-erp 后端暂不可达"
+                description="请确认 z-erp-admin 已启动（默认端口 8085），或稍后重试。"
+                onRetry={() => setProbeEpoch((n) => n + 1)}
+                retryText="重试连接"
+            />
         );
     } else {
         const rel = (base && pathname.startsWith(base)

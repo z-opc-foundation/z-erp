@@ -3,7 +3,8 @@ import {
     Button, Card, Form, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Table, Tag,
 } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, ReloadOutlined, RollbackOutlined } from '@ant-design/icons';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
+import { CrudModal, errText } from '../spec';
 import { materialApi, purchaseReturnApi, supplierApi, warehouseApi } from '../services/api';
 
 export const PURCHASE_RETURN_STATUS: Record<string, { label: string; color: string }> = {
@@ -15,11 +16,18 @@ export const PURCHASE_RETURN_STATUS: Record<string, { label: string; color: stri
 /** 采购退货：路径 /z-erp/purchase-return（退货草稿 -> 退货出库扣库存 / 取消 / 删除草稿） */
 const PurchaseReturnList: React.FC = () => {
     const [rows, setRows] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [detailOpen, setDetailOpen] = useState(false);
     const [detail, setDetail] = useState<any>(null);
     const [filters, setFilters] = useState<{ keyword?: string; supplierId?: number; status?: string }>({});
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
     const [materials, setMaterials] = useState<any[]>([]);
     const [suppliers, setSuppliers] = useState<any[]>([]);
     const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -32,7 +40,7 @@ const PurchaseReturnList: React.FC = () => {
             setSuppliers(Array.isArray(ss) ? ss : []);
             setWarehouses(Array.isArray(ws) ? ws : []);
         } catch {
-            /* 忽略 */
+            message.warning('下拉主数据加载失败，名称可能显示为编号');
         }
     };
 
@@ -45,8 +53,9 @@ const PurchaseReturnList: React.FC = () => {
                 status: filters.status || undefined,
             });
             setRows(Array.isArray(data) ? data : []);
+            setError(null);
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -95,7 +104,7 @@ const PurchaseReturnList: React.FC = () => {
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('保存失败: ' + (e?.message || e));
+            Modal.error({ title: '保存失败', content: errText(e) });
         }
     };
 
@@ -105,7 +114,7 @@ const PurchaseReturnList: React.FC = () => {
             message.success('退货出库成功');
             load();
         } catch (e: any) {
-            message.error('退货出库失败: ' + (e?.message || e));
+            Modal.error({ title: '退货出库失败', content: errText(e) });
         }
     };
 
@@ -115,7 +124,7 @@ const PurchaseReturnList: React.FC = () => {
             message.success('已取消');
             load();
         } catch (e: any) {
-            message.error('取消失败: ' + (e?.message || e));
+            Modal.error({ title: '取消失败', content: errText(e) });
         }
     };
 
@@ -125,7 +134,7 @@ const PurchaseReturnList: React.FC = () => {
             message.success('删除成功');
             load();
         } catch (e: any) {
-            message.error('删除失败: ' + (e?.message || e));
+            Modal.error({ title: '删除失败', content: errText(e) });
         }
     };
 
@@ -135,7 +144,7 @@ const PurchaseReturnList: React.FC = () => {
             setDetail(d);
             setDetailOpen(true);
         } catch (e: any) {
-            message.error('加载详情失败: ' + (e?.message || e));
+            Modal.error({ title: '加载详情失败', content: errText(e) });
         }
     };
 
@@ -145,25 +154,46 @@ const PurchaseReturnList: React.FC = () => {
                 title={<Space><RollbackOutlined /> 采购退货</Space>}
                 extra={
                     <Space wrap>
-                        <Input.Search allowClear placeholder="搜单号 / 备注 / 经办人" style={{ width: 200 }}
+                        <Input.Search key={filterEpoch} allowClear placeholder="搜单号 / 备注 / 经办人" style={{ width: 200 }}
                                       onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))} />
-                        <Select allowClear placeholder="供应商" style={{ width: 150 }}
+                        <Select key={filterEpoch} allowClear placeholder="供应商" style={{ width: 150 }}
                                 options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
                                 onChange={(v) => setFilters((f) => ({ ...f, supplierId: v }))} />
-                        <Select allowClear placeholder="状态" style={{ width: 110 }}
+                        <Select key={filterEpoch} allowClear placeholder="状态" style={{ width: 110 }}
                                 options={Object.entries(PURCHASE_RETURN_STATUS).map(([value, v]) => ({ value, label: v.label }))}
                                 onChange={(v) => setFilters((f) => ({ ...f, status: v }))} />
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新建退货单</Button>
                     </Space>
                 }
             >
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && rows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
                 <Table
                     rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
-                    pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
-                    locale={{ emptyText: <EmptyState title="还没有采购退货单" description="点击右上角「新建退货单」登记采购退货" /> }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
+                    locale={{ emptyText: hasFilter ? (
+                        <EmptyState
+                            title="没有匹配的记录"
+                            description="换个筛选条件试试，或清空过滤查看全部。"
+                            actionText="清空过滤"
+                            onAction={clearFilters}
+                        />
+                    ) : (
+                        <EmptyState
+                            title="还没有采购退货单"
+                            description="点击右上角「新建退货单」登记采购退货"
+                            actionText="新建退货单"
+                            onAction={handleAdd}
+                        />
+                    ) }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
                         { title: '退货单号', dataIndex: 'returnNo', width: 200 },
@@ -174,11 +204,11 @@ const PurchaseReturnList: React.FC = () => {
                             title: '状态', dataIndex: 'status', width: 90,
                             render: (s) => {
                                 const cfg = PURCHASE_RETURN_STATUS[s];
-                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '-');
+                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '—');
                             },
                         },
-                        { title: '经办人', dataIndex: 'owner', width: 90, render: (t) => t || '-' },
-                        { title: '退货时间', dataIndex: 'returnedTime', width: 170, render: (t) => t || '-' },
+                        { title: '经办人', dataIndex: 'owner', width: 90, render: (t) => t || '—' },
+                        { title: '退货时间', dataIndex: 'returnedTime', width: 170, render: (t) => t || '—' },
                         {
                             title: '操作', width: 250, fixed: 'right',
                             render: (_, r) => (
@@ -186,16 +216,16 @@ const PurchaseReturnList: React.FC = () => {
                                     <Button type="link" size="small" onClick={() => openDetail(r.id)}>详情</Button>
                                     {r.status === 'DRAFT' && (
                                         <>
-                                            <Popconfirm title="确认退货出库？" description="将按明细扣减仓库库存并写入 OUT 流水。"
+                                            <Popconfirm title={`采购退货单「${r.returnNo}」退货出库？`} description="将按明细扣减仓库库存并写入 OUT 流水。"
                                                         okText="退货出库" cancelText="取消"
                                                         onConfirm={() => handleReturnOut(r.id)}>
                                                 <Button type="link" size="small">退货出库</Button>
                                             </Popconfirm>
-                                            <Popconfirm title="确认取消该退货单？" okText="取消单" cancelText="返回"
+                                            <Popconfirm title={`取消退货单「${r.returnNo}」？`} description="取消后单据不可恢复，仅草稿可取消。" okText="取消单" cancelText="返回"
                                                         onConfirm={() => handleCancel(r.id)}>
                                                 <Button type="link" size="small">取消</Button>
                                             </Popconfirm>
-                                            <Popconfirm title="确认删除该退货单？" okText="删除" okButtonProps={{ danger: true }}
+                                            <Popconfirm title={`删除采购退货单「${r.returnNo}」？`} description="删除后不可恢复。" okText="删除" okButtonProps={{ danger: true }}
                                                         cancelText="返回" onConfirm={() => handleDelete(r.id)}>
                                                 <Button type="link" size="small" danger>删除</Button>
                                             </Popconfirm>
@@ -206,10 +236,10 @@ const PurchaseReturnList: React.FC = () => {
                         },
                     ]}
                 />
+                )}
             </Card>
 
-            <Modal title="新建采购退货单" open={modalOpen} onCancel={() => setModalOpen(false)}
-                   onOk={handleSave} destroyOnHidden width={760}>
+            <CrudModal form={form} title="新建采购退货单" open={modalOpen} onClose={() => setModalOpen(false)} onOk={handleSave} width={760}>
                 <Form form={form} layout="vertical">
                     <Space style={{ width: '100%' }} size={12}>
                         <Form.Item name="supplierId" label="供应商" rules={[{ required: true, message: '请选择供应商' }]}>
@@ -252,7 +282,7 @@ const PurchaseReturnList: React.FC = () => {
                         )}
                     </Form.List>
                 </Form>
-            </Modal>
+            </CrudModal>
 
             <Modal title="采购退货单详情" open={detailOpen} onCancel={() => setDetailOpen(false)}
                    footer={null} destroyOnHidden width={720}>
@@ -266,6 +296,8 @@ const PurchaseReturnList: React.FC = () => {
                         <Table
                             size="small"
                             rowKey="id"
+                            scroll={{ x: 'max-content' }}
+                            // 豁免 §2.2/§18.8：弹窗内明细表，不分页
                             pagination={false}
                             dataSource={detail.items || []}
                             columns={[

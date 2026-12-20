@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
-    "@yuku123/z-frontend-common": "^1.1.7",
+    "@yuku123/z-frontend-common": "^1.6.0",
     "@yuku123/z-erp-component": "file:../z-erp-component",
     "antd": "^6.3.3",
     "axios": "^1.16.1",

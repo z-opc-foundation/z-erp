@@ -29,7 +29,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@yuku123/z-frontend-common": "^1.1.7",
+    "@yuku123/z-frontend-common": "^1.6.0",
     "axios": "^1.16.1",
     "dayjs": "^1.11.13",
     "react-markdown": "^9.1.0",

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { PlusOutlined, ReloadOutlined, ShopOutlined } from '@ant-design/icons';
+import { CrudModal, errText } from '../spec';
 import { supplierApi } from '../services/api';
 
 export const SUPPLIER_STATUS: Record<string, { label: string; color: string }> = {
@@ -12,10 +13,17 @@ export const SUPPLIER_STATUS: Record<string, { label: string; color: string }> =
 /** 供应商管理：路径 /z-erp/suppliers */
 const SupplierList: React.FC = () => {
     const [rows, setRows] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<any>(null);
     const [filters, setFilters] = useState<{ keyword?: string; status?: string }>({});
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
     const [form] = Form.useForm();
 
     const load = async () => {
@@ -26,8 +34,9 @@ const SupplierList: React.FC = () => {
                 status: filters.status || undefined,
             });
             setRows(Array.isArray(data) ? data : []);
+            setError(null);
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -46,6 +55,7 @@ const SupplierList: React.FC = () => {
 
     const handleEdit = (r: any) => {
         setEditing(r);
+        form.resetFields();
         form.setFieldsValue(r);
         setModalOpen(true);
     };
@@ -64,7 +74,7 @@ const SupplierList: React.FC = () => {
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('保存失败: ' + (e?.message || e));
+            Modal.error({ title: '保存失败', content: errText(e) });
         }
     };
 
@@ -74,7 +84,7 @@ const SupplierList: React.FC = () => {
             message.success('删除成功');
             load();
         } catch (e: any) {
-            message.error('删除失败: ' + (e?.message || e));
+            Modal.error({ title: '删除失败', content: errText(e) });
         }
     };
 
@@ -90,44 +100,60 @@ const SupplierList: React.FC = () => {
                             style={{ width: 220 }}
                             onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))}
                         />
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             placeholder="状态"
                             style={{ width: 110 }}
                             options={Object.entries(SUPPLIER_STATUS).map(([value, v]) => ({ value, label: v.label }))}
                             onChange={(v) => setFilters((f) => ({ ...f, status: v }))}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增供应商</Button>
                     </Space>
                 }
             >
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && rows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
                 <Table
                     rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
-                    pagination={{
-                        pageSize: 20,
-                        showSizeChanger: true,
-                        pageSizeOptions: ['10', '20', '50', '100'],
-                        showTotal: (t) => `共 ${t} 条`,
-                    }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{
-                        emptyText: <EmptyState title="还没有供应商" description="点击右上角「新增供应商」开始建档" />,
+                        emptyText: hasFilter ? (
+                        <EmptyState
+                            title="没有匹配的记录"
+                            description="换个筛选条件试试，或清空过滤查看全部。"
+                            actionText="清空过滤"
+                            onAction={clearFilters}
+                        />
+                    ) : (
+                        <EmptyState
+                            title="还没有供应商"
+                            description="点击右上角「新增供应商」开始建档"
+                            actionText="新增供应商"
+                            onAction={handleAdd}
+                        />
+                    ),
                     }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
                         { title: '编码', dataIndex: 'code', width: 120 },
                         { title: '供应商名称', dataIndex: 'name', width: 180 },
-                        { title: '联系人', dataIndex: 'contactName', width: 100, render: (t) => t || '-' },
-                        { title: '电话', dataIndex: 'phone', width: 140, render: (t) => t || '-' },
-                        { title: '邮箱', dataIndex: 'email', width: 180, ellipsis: true, render: (t) => t || '-' },
-                        { title: '地址', dataIndex: 'address', ellipsis: true, render: (t) => t || '-' },
+                        { title: '联系人', dataIndex: 'contactName', width: 100, render: (t) => t || '—' },
+                        { title: '电话', dataIndex: 'phone', width: 140, render: (t) => t || '—' },
+                        { title: '邮箱', dataIndex: 'email', width: 180, ellipsis: true, render: (t) => t || '—' },
+                        { title: '地址', dataIndex: 'address', ellipsis: true, render: (t) => t || '—' },
                         {
                             title: '状态', dataIndex: 'status', width: 80,
                             render: (s) => {
                                 const cfg = SUPPLIER_STATUS[s];
-                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '-');
+                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '—');
                             },
                         },
                         {
@@ -136,8 +162,8 @@ const SupplierList: React.FC = () => {
                                 <Space>
                                     <Button type="link" size="small" onClick={() => handleEdit(r)}>编辑</Button>
                                     <Popconfirm
-                                        title="确认删除该供应商？"
-                                        okText="删除"
+                                        title={`删除供应商「${r.name}」？`}
+                                        description="删除后不可恢复。" okText="删除"
                                         okButtonProps={{ danger: true }}
                                         cancelText="取消"
                                         onConfirm={() => handleDelete(r.id)}
@@ -149,10 +175,10 @@ const SupplierList: React.FC = () => {
                         },
                     ]}
                 />
+                )}
             </Card>
 
-            <Modal title={editing ? '编辑供应商' : '新增供应商'} open={modalOpen}
-                   onCancel={() => setModalOpen(false)} onOk={handleSave} destroyOnHidden width={560}>
+            <CrudModal form={form} title={editing ? '编辑供应商' : '新增供应商'} open={modalOpen} onClose={() => setModalOpen(false)} onOk={handleSave} width={560}>
                 <Form form={form} layout="vertical">
                     <Space style={{ width: '100%' }} size={12}>
                         <Form.Item name="code" label="供应商编码" rules={[{ required: true, message: '请输入供应商编码' }]}>
@@ -184,7 +210,7 @@ const SupplierList: React.FC = () => {
                         <Input.TextArea rows={2} />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </CrudModal>
         </div>
     );
 };

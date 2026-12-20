@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, InputNumber, message, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
-import { DEFAULT_PAGINATION, EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { ReloadOutlined, SwapOutlined } from '@ant-design/icons';
+import { CrudModal, errText } from '../spec';
 import { inventoryApi, materialApi, warehouseApi } from '../services/api';
 
 const REF_LABEL: Record<string, string> = {
@@ -19,7 +20,8 @@ const InventoryList: React.FC = () => {
     const [tab, setTab] = useState<'stock' | 'records'>('stock');
     const [rows, setRows] = useState<any[]>([]);
     const [records, setRecords] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [materials, setMaterials] = useState<any[]>([]);
     const [warehouses, setWarehouses] = useState<any[]>([]);
     const [filters, setFilters] = useState<{ warehouseId?: number; recordType?: string }>({});
@@ -27,13 +29,20 @@ const InventoryList: React.FC = () => {
     const [modalMode, setModalMode] = useState<'in' | 'out'>('in');
     const [form] = Form.useForm();
 
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
+
     const loadMasters = async () => {
         try {
             const [ms, ws] = await Promise.all([materialApi.list(), warehouseApi.list()]);
             setMaterials(Array.isArray(ms) ? ms : []);
             setWarehouses(Array.isArray(ws) ? ws : []);
         } catch {
-            /* 忽略：主数据加载失败不影响库存展示 */
+            message.warning('主数据加载失败，名称可能显示为编号');
         }
     };
 
@@ -43,15 +52,17 @@ const InventoryList: React.FC = () => {
             if (tab === 'stock') {
                 const data = await inventoryApi.list({ warehouseId: filters.warehouseId });
                 setRows(Array.isArray(data) ? data : []);
+                setError(null);
             } else {
                 const data = await inventoryApi.records({
                     warehouseId: filters.warehouseId,
-                    recordType: tab === 'records' ? filters.recordType : undefined,
+                    recordType: filters.recordType,
                 });
                 setRecords(Array.isArray(data) ? data : []);
+                setError(null);
             }
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -91,13 +102,16 @@ const InventoryList: React.FC = () => {
                 await inventoryApi.stockOut(v);
                 message.success('出库成功');
             }
+            form.resetFields();
             setModalOpen(false);
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('操作失败: ' + (e?.message || e));
+            Modal.error({ title: modalMode === 'in' ? '入库失败' : '出库失败', content: errText(e) });
         }
     };
+
+    const currentRows = tab === 'stock' ? rows : records;
 
     return (
         <div>
@@ -106,6 +120,7 @@ const InventoryList: React.FC = () => {
                 extra={
                     <Space wrap>
                         <Select
+                            key={filterEpoch}
                             allowClear
                             placeholder="仓库"
                             style={{ width: 150 }}
@@ -114,6 +129,7 @@ const InventoryList: React.FC = () => {
                         />
                         {tab === 'records' && (
                             <Select
+                                key={filterEpoch}
                                 allowClear
                                 placeholder="流水类型"
                                 style={{ width: 110 }}
@@ -121,74 +137,122 @@ const InventoryList: React.FC = () => {
                                 onChange={(v) => setFilters((f) => ({ ...f, recordType: v }))}
                             />
                         )}
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button onClick={() => openChange('in')}>手工入库</Button>
                         <Button danger onClick={() => openChange('out')}>手工出库</Button>
                     </Space>
                 }
             >
-                <Tabs
-                    activeKey={tab}
-                    onChange={(k) => setTab(k as 'stock' | 'records')}
-                    items={[
-                        {
-                            key: 'stock',
-                            label: '库存',
-                            children: (
-                                <Table
-                                    rowKey="id"
-                                    dataSource={rows}
-                                    loading={loading}
-                                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
-                                    locale={{ emptyText: <EmptyState title="暂无库存记录" description="采购收货或手工入库后这里会出现库存" /> }}
-                                    columns={[
-                                        { title: 'ID', dataIndex: 'id', width: 60 },
-                                        { title: '仓库', dataIndex: 'warehouseId', width: 160, render: (id) => warehouseName(id) },
-                                        { title: '物料', dataIndex: 'materialId', render: (id) => materialName(id) },
-                                        { title: '数量', dataIndex: 'quantity', width: 120, render: (v) => Number(v).toFixed(2) },
-                                        { title: '更新时间', dataIndex: 'updateTime', width: 170, render: (t) => t || '-' },
-                                    ]}
-                                />
-                            ),
-                        },
-                        {
-                            key: 'records',
-                            label: '流水',
-                            children: (
-                                <Table
-                                    rowKey="id"
-                                    dataSource={records}
-                                    loading={loading}
-                                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
-                                    locale={{ emptyText: <EmptyState title="暂无库存流水" /> }}
-                                    columns={[
-                                        { title: 'ID', dataIndex: 'id', width: 60 },
-                                        { title: '时间', dataIndex: 'createTime', width: 170, render: (t) => t || '-' },
-                                        {
-                                            title: '类型', dataIndex: 'recordType', width: 80,
-                                            render: (t) => <Tag color={t === 'IN' ? 'green' : 'orange'}>{t === 'IN' ? '入库' : '出库'}</Tag>,
-                                        },
-                                        { title: '仓库', dataIndex: 'warehouseId', width: 130, render: (id) => warehouseName(id) },
-                                        { title: '物料', dataIndex: 'materialId', width: 180, render: (id) => materialName(id) },
-                                        { title: '数量', dataIndex: 'quantity', width: 90, render: (v) => Number(v) },
-                                        { title: '变动前', dataIndex: 'beforeQty', width: 90, render: (v) => Number(v ?? 0) },
-                                        { title: '变动后', dataIndex: 'afterQty', width: 90, render: (v) => Number(v ?? 0) },
-                                        {
-                                            title: '来源', dataIndex: 'refType', width: 90,
-                                            render: (t, r: any) => (t ? <Tag>{REF_LABEL[t] || t}{r.refId ? `#${r.refId}` : ''}</Tag> : '-'),
-                                        },
-                                        { title: '备注', dataIndex: 'remark', ellipsis: true, render: (t) => t || '-' },
-                                        { title: '操作人', dataIndex: 'operator', width: 90, render: (t) => t || '-' },
-                                    ]}
-                                />
-                            ),
-                        },
-                    ]}
-                />
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && currentRows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
+                    <Tabs
+                        activeKey={tab}
+                        onChange={(k) => setTab(k as 'stock' | 'records')}
+                        items={[
+                            {
+                                key: 'stock',
+                                label: '库存',
+                                children: (
+                                    <Table
+                                        rowKey="id"
+                                        size="small"
+                                        scroll={{ x: 'max-content' }}
+                                        dataSource={rows}
+                                        loading={loading}
+                                        pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
+                                        locale={{
+                                            emptyText: hasFilter ? (
+                                                <EmptyState
+                                                    title="没有匹配的记录"
+                                                    description="换个筛选条件试试，或清空过滤查看全部。"
+                                                    actionText="清空过滤"
+                                                    onAction={clearFilters}
+                                                />
+                                            ) : (
+                                                <EmptyState
+                                                    title="暂无库存记录"
+                                                    description="采购收货或手工入库后这里会出现库存"
+                                                    actionText="手工入库"
+                                                    onAction={() => openChange('in')}
+                                                />
+                                            ),
+                                        }}
+                                        columns={[
+                                            { title: 'ID', dataIndex: 'id', width: 60 },
+                                            { title: '仓库', dataIndex: 'warehouseId', width: 160, render: (id) => warehouseName(id) },
+                                            { title: '物料', dataIndex: 'materialId', render: (id) => materialName(id) },
+                                            { title: '数量', dataIndex: 'quantity', width: 120, render: (v) => Number(v).toFixed(2) },
+                                            { title: '更新时间', dataIndex: 'updateTime', width: 170, render: (t) => t || '—' },
+                                        ]}
+                                    />
+                                ),
+                            },
+                            {
+                                key: 'records',
+                                label: '流水',
+                                children: (
+                                    <Table
+                                        rowKey="id"
+                                        size="small"
+                                        scroll={{ x: 'max-content' }}
+                                        dataSource={records}
+                                        loading={loading}
+                                        pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
+                                        locale={{
+                                            emptyText: hasFilter ? (
+                                                <EmptyState
+                                                    title="没有匹配的记录"
+                                                    description="换个筛选条件试试，或清空过滤查看全部。"
+                                                    actionText="清空过滤"
+                                                    onAction={clearFilters}
+                                                />
+                                            ) : (
+                                                <EmptyState
+                                                    title="暂无库存流水"
+                                                    description="入库/出库/调拨/盘点等库存变动会记录在这里"
+                                                    actionText="手工入库"
+                                                    onAction={() => openChange('in')}
+                                                />
+                                            ),
+                                        }}
+                                        columns={[
+                                            { title: 'ID', dataIndex: 'id', width: 60 },
+                                            { title: '时间', dataIndex: 'createTime', width: 170, render: (t) => t || '—' },
+                                            {
+                                                title: '类型', dataIndex: 'recordType', width: 80,
+                                                render: (t) => <Tag color={t === 'IN' ? 'green' : 'orange'}>{t === 'IN' ? '入库' : '出库'}</Tag>,
+                                            },
+                                            { title: '仓库', dataIndex: 'warehouseId', width: 130, render: (id) => warehouseName(id) },
+                                            { title: '物料', dataIndex: 'materialId', width: 180, render: (id) => materialName(id) },
+                                            { title: '数量', dataIndex: 'quantity', width: 90, render: (v) => Number(v) },
+                                            { title: '变动前', dataIndex: 'beforeQty', width: 90, render: (v) => Number(v ?? 0) },
+                                            { title: '变动后', dataIndex: 'afterQty', width: 90, render: (v) => Number(v ?? 0) },
+                                            {
+                                                title: '来源', dataIndex: 'refType', width: 90,
+                                                render: (t, r: any) => (t ? <Tag>{REF_LABEL[t] || t}{r.refId ? `#${r.refId}` : ''}</Tag> : '—'),
+                                            },
+                                            { title: '备注', dataIndex: 'remark', ellipsis: true, render: (t) => t || '—' },
+                                            { title: '操作人', dataIndex: 'operator', width: 90, render: (t) => t || '—' },
+                                        ]}
+                                    />
+                                ),
+                            },
+                        ]}
+                    />
+                )}
             </Card>
 
-            <Modal title={modalMode === 'in' ? '手工入库' : '手工出库'} open={modalOpen}
-                   onCancel={() => setModalOpen(false)} onOk={handleSave} destroyOnHidden width={520}>
+            <CrudModal
+                form={form}
+                title={modalMode === 'in' ? '手工入库' : '手工出库'}
+                open={modalOpen}
+                onClose={() => setModalOpen(false)}
+                onOk={handleSave}
+                width={520}
+            >
                 <Form form={form} layout="vertical">
                     <Form.Item name="warehouseId" label="仓库" rules={[{ required: true, message: '请选择仓库' }]}>
                         <Select placeholder="选择仓库" options={warehouses.map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
@@ -213,7 +277,7 @@ const InventoryList: React.FC = () => {
                         <Input.TextArea rows={2} placeholder="如: 盘点调整" />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </CrudModal>
         </div>
     );
 };

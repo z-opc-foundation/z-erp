@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { EmptyState } from '@yuku123/z-frontend-common/ui';
+import { DEFAULT_PAGINATION, EmptyState, ErrorState, LoadingState } from '@yuku123/z-frontend-common/ui';
 import { PlusOutlined, ReloadOutlined, ContainerOutlined } from '@ant-design/icons';
+import { CrudModal, errText } from '../spec';
 import { warehouseApi } from '../services/api';
 
 export const WAREHOUSE_STATUS: Record<string, { label: string; color: string }> = {
@@ -12,10 +13,17 @@ export const WAREHOUSE_STATUS: Record<string, { label: string; color: string }> 
 /** 仓库管理：路径 /z-erp/warehouses */
 const WarehouseList: React.FC = () => {
     const [rows, setRows] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<any>(null);
     const [filters, setFilters] = useState<{ keyword?: string; status?: string }>({});
+    const hasFilter = Object.values(filters).some((v) => v !== undefined && v !== null && v !== '');
+    const [filterEpoch, setFilterEpoch] = useState(0);
+    const clearFilters = () => {
+        setFilters({});
+        setFilterEpoch((n) => n + 1);
+    };
     const [form] = Form.useForm();
 
     const load = async () => {
@@ -26,8 +34,9 @@ const WarehouseList: React.FC = () => {
                 status: filters.status || undefined,
             });
             setRows(Array.isArray(data) ? data : []);
+            setError(null);
         } catch (e: any) {
-            message.error('加载失败: ' + (e?.message || e));
+            setError(errText(e));
         } finally {
             setLoading(false);
         }
@@ -46,6 +55,7 @@ const WarehouseList: React.FC = () => {
 
     const handleEdit = (r: any) => {
         setEditing(r);
+        form.resetFields();
         form.setFieldsValue(r);
         setModalOpen(true);
     };
@@ -64,7 +74,7 @@ const WarehouseList: React.FC = () => {
             load();
         } catch (e: any) {
             if (e?.errorFields) return;
-            message.error('保存失败: ' + (e?.message || e));
+            Modal.error({ title: '保存失败', content: errText(e) });
         }
     };
 
@@ -74,7 +84,7 @@ const WarehouseList: React.FC = () => {
             message.success('删除成功');
             load();
         } catch (e: any) {
-            message.error('删除失败: ' + (e?.message || e));
+            Modal.error({ title: '删除失败', content: errText(e) });
         }
     };
 
@@ -90,42 +100,58 @@ const WarehouseList: React.FC = () => {
                             style={{ width: 220 }}
                             onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))}
                         />
-                        <Select
+                        <Select key={filterEpoch}
                             allowClear
                             placeholder="状态"
                             style={{ width: 110 }}
                             options={Object.entries(WAREHOUSE_STATUS).map(([value, v]) => ({ value, label: v.label }))}
                             onChange={(v) => setFilters((f) => ({ ...f, status: v }))}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
                         <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增仓库</Button>
                     </Space>
                 }
             >
+                {error ? (
+                    <ErrorState title="加载失败" description={error} onRetry={load} />
+                ) : loading && rows.length === 0 ? (
+                    <LoadingState variant="table" rows={6} />
+                ) : (
                 <Table
                     rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
                     dataSource={rows}
                     loading={loading}
-                    pagination={{
-                        pageSize: 20,
-                        showSizeChanger: true,
-                        pageSizeOptions: ['10', '20', '50', '100'],
-                        showTotal: (t) => `共 ${t} 条`,
-                    }}
+                    pagination={{ ...DEFAULT_PAGINATION, pageSize: 20 }}
                     locale={{
-                        emptyText: <EmptyState title="还没有仓库" description="点击右上角「新增仓库」开始建档" />,
+                        emptyText: hasFilter ? (
+                        <EmptyState
+                            title="没有匹配的记录"
+                            description="换个筛选条件试试，或清空过滤查看全部。"
+                            actionText="清空过滤"
+                            onAction={clearFilters}
+                        />
+                    ) : (
+                        <EmptyState
+                            title="还没有仓库"
+                            description="点击右上角「新增仓库」开始建档"
+                            actionText="新增仓库"
+                            onAction={handleAdd}
+                        />
+                    ),
                     }}
                     columns={[
                         { title: 'ID', dataIndex: 'id', width: 60 },
                         { title: '编码', dataIndex: 'code', width: 120 },
                         { title: '仓库名称', dataIndex: 'name', width: 180 },
-                        { title: '位置', dataIndex: 'location', ellipsis: true, render: (t) => t || '-' },
-                        { title: '仓管员', dataIndex: 'keeper', width: 110, render: (t) => t || '-' },
+                        { title: '位置', dataIndex: 'location', ellipsis: true, render: (t) => t || '—' },
+                        { title: '仓管员', dataIndex: 'keeper', width: 110, render: (t) => t || '—' },
                         {
                             title: '状态', dataIndex: 'status', width: 80,
                             render: (s) => {
                                 const cfg = WAREHOUSE_STATUS[s];
-                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '-');
+                                return cfg ? <Tag color={cfg.color}>{cfg.label}</Tag> : (s || '—');
                             },
                         },
                         {
@@ -134,7 +160,7 @@ const WarehouseList: React.FC = () => {
                                 <Space>
                                     <Button type="link" size="small" onClick={() => handleEdit(r)}>编辑</Button>
                                     <Popconfirm
-                                        title="确认删除该仓库？"
+                                        title={`删除仓库「${r.name}」？`}
                                         description="仓库下仍有库存记录时无法删除。"
                                         okText="删除"
                                         okButtonProps={{ danger: true }}
@@ -148,10 +174,10 @@ const WarehouseList: React.FC = () => {
                         },
                     ]}
                 />
+                )}
             </Card>
 
-            <Modal title={editing ? '编辑仓库' : '新增仓库'} open={modalOpen}
-                   onCancel={() => setModalOpen(false)} onOk={handleSave} destroyOnHidden width={560}>
+            <CrudModal form={form} title={editing ? '编辑仓库' : '新增仓库'} open={modalOpen} onClose={() => setModalOpen(false)} onOk={handleSave} width={560}>
                 <Form form={form} layout="vertical">
                     <Space style={{ width: '100%' }} size={12}>
                         <Form.Item name="code" label="仓库编码" rules={[{ required: true, message: '请输入仓库编码' }]}>
@@ -177,7 +203,7 @@ const WarehouseList: React.FC = () => {
                         <Input.TextArea rows={2} />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </CrudModal>
         </div>
     );
 };
