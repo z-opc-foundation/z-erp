@@ -5,6 +5,7 @@
 
 server:
   port: 8085
+  shutdown: graceful
   servlet:
     context-path: /
 
@@ -34,10 +35,27 @@ spring:
 # 模块键 z.base.db.erp.* 缺省时逐项回退 z.base.db.default.*
 # ------------------------------------------------------------
 z:
-  ext:
+  # 管理端登录凭据只从环境变量注入；未配置时登录接口 fail-closed（拒绝登录）
+  erp:
     console:
-      enabled: true
-      url: ${ZEXT_CONSOLE_URL:http://192.168.31.136:8888}
+      username: ${ZERP_ADMIN_USERNAME:}
+      password: ${ZERP_ADMIN_PASSWORD:}
+  # z-ext 嵌入的管理面/控制台注册/扩展点默认全部关闭，避免生产暴露未鉴权测试端点
+  ext:
+    admin:
+      enabled: ${ZEXT_ADMIN_ENABLED:false}
+    console:
+      enabled: ${ZEXT_CONSOLE_ENABLED:false}
+    preset:
+      enabled: ${ZEXT_PRESET_ENABLED:false}
+      http:
+        enabled: ${ZEXT_PRESET_HTTP_ENABLED:false}
+    hook:
+      enabled: false
+    adapter:
+      enabled: false
+    async:
+      enabled: false
   base:
     db:
       default:

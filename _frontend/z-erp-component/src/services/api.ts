@@ -11,7 +11,9 @@
  */
 import { createRequest } from '@yuku123/z-frontend-common';
 
-const request = createRequest({ baseURL: '/api' });
+// 挂载前缀随 BASE_URL（默认 '/'，或宿主子路径）；401 时回跳本模块登录页而不是默认 /login
+const PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+const request = createRequest({ baseURL: '/api', unauthorizedRedirect: `${PREFIX}/z-erp/login` });
 
 export function configureErp(config?: { apiBase?: string }) {
     if (config && config.apiBase !== undefined) {

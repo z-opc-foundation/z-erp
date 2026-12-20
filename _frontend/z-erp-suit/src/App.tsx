@@ -7,15 +7,6 @@ import { componentVersion } from '@yuku123/z-erp-component/pages'
 
 const ICON_URL = `${import.meta.env.BASE_URL}icon.png`
 
-// lead 008 §16：CTC/SSO 接入前的 mock 登录；账号由构建期环境变量注入，不落源码。
-const MOCK_AUTH = import.meta.env.VITE_MOCK_USER && import.meta.env.VITE_MOCK_PASSWORD
-    ? {
-        username: import.meta.env.VITE_MOCK_USER,
-        password: import.meta.env.VITE_MOCK_PASSWORD,
-        user: { name: import.meta.env.VITE_MOCK_USER, role: '管理员' },
-    }
-    : undefined
-
 function NotFound() {
     const navigate = useNavigate();
     return (
@@ -29,7 +20,7 @@ function NotFound() {
 }
 
 function LoginRoute() {
-    return <LoginPage title="z-erp 进销存" mockAuth={MOCK_AUTH} redirectUrl={menuItems[0].key} />
+    return <LoginPage title="z-erp 进销存" redirectUrl={menuItems[0].key} />
 }
 
 function ProtectedShell() {

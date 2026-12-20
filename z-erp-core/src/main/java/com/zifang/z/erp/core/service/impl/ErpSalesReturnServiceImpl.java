@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpSalesReturnDO;
@@ -133,19 +134,27 @@ public class ErpSalesReturnServiceImpl implements ErpSalesReturnService {
             throw new ErpBusinessException("仅草稿状态的销售退货单可以退货入库，当前状态: " + order.getStatus());
         }
         List<ErpSalesReturnItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpSalesReturnItemDO>().eq("return_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpSalesReturnItemDO>().eq("return_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("销售退货单没有明细，无法退货入库");
+        }
+        Date now = new Date();
+        int updated = returnMapper.update(null, new UpdateWrapper<ErpSalesReturnDO>()
+                .eq("id", id)
+                .eq("status", ErpSalesReturnDO.STATUS_DRAFT)
+                .set("status", ErpSalesReturnDO.STATUS_RETURNED)
+                .set("returned_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售退货单可以退货入库，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpSalesReturnItemDO item : items) {
             inventoryService.stockIn(order.getWarehouseId(), item.getMaterialId(), item.getQuantity(),
                     "SALE_RETURN", order.getId(), "销售退货入库 " + order.getReturnNo(), operator);
         }
-        Date now = new Date();
         order.setStatus(ErpSalesReturnDO.STATUS_RETURNED);
         order.setReturnedTime(now);
         order.setUpdateTime(now);
-        returnMapper.updateById(order);
         return new ErpSalesReturnDetail(order, items);
     }
 
@@ -155,9 +164,17 @@ public class ErpSalesReturnServiceImpl implements ErpSalesReturnService {
         if (!ErpSalesReturnDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的销售退货单可以取消，当前状态: " + order.getStatus());
         }
+        Date now = new Date();
+        int updated = returnMapper.update(null, new UpdateWrapper<ErpSalesReturnDO>()
+                .eq("id", id)
+                .eq("status", ErpSalesReturnDO.STATUS_DRAFT)
+                .set("status", ErpSalesReturnDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售退货单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         order.setStatus(ErpSalesReturnDO.STATUS_CANCELLED);
-        order.setUpdateTime(new Date());
-        returnMapper.updateById(order);
+        order.setUpdateTime(now);
         return order;
     }
 
@@ -168,8 +185,23 @@ public class ErpSalesReturnServiceImpl implements ErpSalesReturnService {
         if (!ErpSalesReturnDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的销售退货单可以删除，当前状态: " + order.getStatus());
         }
+        int deleted = returnMapper.delete(new QueryWrapper<ErpSalesReturnDO>()
+                .eq("id", id).eq("status", ErpSalesReturnDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售退货单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpSalesReturnItemDO>().eq("return_id", id));
-        return returnMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpSalesReturnDO latest = returnMapper.selectOne(new QueryWrapper<ErpSalesReturnDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "销售退货单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpSalesReturnDO requireOrder(Long id) {

@@ -21,8 +21,15 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,9 +42,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ErpIsolatedWriteChainTest {
 
     private static final String H2_URL =
-            "jdbc:h2:mem:zerp_isolated;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE";
+            "jdbc:h2:mem:zerp_isolated;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;LOCK_TIMEOUT=10000";
     private static ConfigurableApplicationContext context;
     private static int port;
+    private static String token;
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -59,14 +67,17 @@ class ErpIsolatedWriteChainTest {
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--z.ext.console.enabled=false",
+                "--z.erp.console.username=admin",
+                "--z.erp.console.password=test-pass",
                 "--z.base.db.erp.jdbc-url=" + H2_URL,
                 "--z.base.db.erp.driver-class-name=org.h2.Driver",
                 "--z.base.db.erp.username=sa",
                 "--z.base.db.erp.password=",
                 "--z.base.db.erp.initial-size=1",
                 "--z.base.db.erp.min-idle=1",
-                "--z.base.db.erp.max-active=5");
+                "--z.base.db.erp.max-active=30");
         port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        token = loginToken("admin", "test-pass");
     }
 
     @AfterAll
@@ -79,7 +90,16 @@ class ErpIsolatedWriteChainTest {
     }
 
     private HttpResponse<String> request(String method, String path, String json) throws Exception {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path))
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (token != null && !path.startsWith("/api/auth/login")) {
+            headers.put("Authorization", "Bearer " + token);
+        }
+        return rawRequest(method, path, json, headers);
+    }
+
+    private static HttpResponse<String> rawRequest(String method, String path, String json,
+                                                   Map<String, String> headers) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(15));
         if (json == null) {
             b.method(method, HttpRequest.BodyPublishers.noBody());
@@ -87,7 +107,46 @@ class ErpIsolatedWriteChainTest {
             b.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
         }
+        if (headers != null) {
+            headers.forEach(b::header);
+        }
         return HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String loginToken(String username, String password) throws Exception {
+        HttpResponse<String> resp = rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", null);
+        Map<String, Object> env = MAPPER.readValue(resp.body(), Map.class);
+        Map<String, Object> data = (Map<String, Object>) env.get("data");
+        return data == null ? null : (String) data.get("token");
+    }
+
+    private interface CallableTask {
+        Map<String, Object> run(int index) throws Exception;
+    }
+
+    private List<Map<String, Object>> runConcurrently(int n, CallableTask task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Map<String, Object>>> futures = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                final int idx = i;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return task.run(idx);
+                }));
+            }
+            start.countDown();
+            List<Map<String, Object>> results = new ArrayList<>();
+            for (Future<Map<String, Object>> f : futures) {
+                results.add(f.get(30, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -467,11 +526,120 @@ class ErpIsolatedWriteChainTest {
             st.executeUpdate("DELETE FROM z_erp_stocktake WHERE warehouse_id IN (" + wids + ")");
             st.executeUpdate("DELETE FROM z_erp_purchase_item WHERE order_id IN (SELECT id FROM z_erp_purchase_order WHERE warehouse_id IN (" + wids + "))");
             st.executeUpdate("DELETE FROM z_erp_purchase_order WHERE warehouse_id IN (" + wids + ")");
+            st.executeUpdate("DELETE FROM z_erp_sales_item WHERE order_id IN (SELECT id FROM z_erp_sales_order WHERE warehouse_id IN (" + wids + "))");
+            st.executeUpdate("DELETE FROM z_erp_sales_order WHERE warehouse_id IN (" + wids + ")");
             st.executeUpdate("DELETE FROM z_erp_material WHERE id=" + matId);
             st.executeUpdate("DELETE FROM z_erp_supplier WHERE id=" + supId);
             st.executeUpdate("DELETE FROM z_erp_warehouse WHERE id IN (" + wids + ")");
         } catch (Exception e) {
             throw new RuntimeException("cleanup failed", e);
+        }
+    }
+
+    @Test
+    void auth_health_and_error_handling() throws Exception {
+        // /health 免鉴权，返回应用 + 数据库状态
+        HttpResponse<String> health = rawRequest("GET", "/health", null, null);
+        assertEquals(200, health.statusCode(), health.body());
+        Map<String, Object> healthBody = MAPPER.readValue(health.body(), Map.class);
+        assertEquals("UP", healthBody.get("status"));
+        assertEquals("UP", healthBody.get("db"));
+
+        // 未带 token -> HTTP 401 + Result 信封
+        HttpResponse<String> unauth = rawRequest("GET", "/api/erp/material/list", null, null);
+        assertEquals(401, unauth.statusCode(), unauth.body());
+        Map<String, Object> unauthBody = MAPPER.readValue(unauth.body(), Map.class);
+        assertEquals(Boolean.FALSE, unauthBody.get("success"));
+        assertEquals(401, asLong(unauthBody.get("code")));
+
+        // 伪造 token -> 401
+        assertEquals(401, rawRequest("GET", "/api/erp/material/list", null,
+                Map.of("Authorization", "Bearer forged-token")).statusCode());
+
+        // 密码错误 -> 业务失败（单独 IP）
+        Map<String, Object> wrong = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"wrong\"}", Map.of("X-Forwarded-For", "10.9.9.8")).body(), Map.class);
+        assertEquals(Boolean.FALSE, wrong.get("success"));
+        assertEquals(401, asLong(wrong.get("code")));
+
+        // 同 IP 连续 5 次失败后触发限流
+        for (int i = 0; i < 5; i++) {
+            rawRequest("POST", "/api/auth/login", "{\"username\":\"admin\",\"password\":\"wrong\"}",
+                    Map.of("X-Forwarded-For", "10.9.9.9"));
+        }
+        Map<String, Object> blocked = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"test-pass\"}", Map.of("X-Forwarded-For", "10.9.9.9")).body(), Map.class);
+        assertEquals(Boolean.FALSE, blocked.get("success"));
+        assertEquals(429, asLong(blocked.get("code")));
+
+        // 正常登录签发 token + user；登出后该 token 立即失效
+        Map<String, Object> loginEnv = MAPPER.readValue(rawRequest("POST", "/api/auth/login",
+                "{\"username\":\"admin\",\"password\":\"test-pass\"}", Map.of("X-Forwarded-For", "10.9.9.10")).body(), Map.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> loginData = (Map<String, Object>) loginEnv.get("data");
+        assertNotNull(loginData.get("token"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> loginUser = (Map<String, Object>) loginData.get("user");
+        assertEquals("admin", loginUser.get("username"));
+        String tempToken = (String) loginData.get("token");
+        assertEquals(200, rawRequest("POST", "/api/auth/logout", null,
+                Map.of("Authorization", "Bearer " + tempToken)).statusCode());
+        assertEquals(401, rawRequest("GET", "/api/erp/material/list", null,
+                Map.of("Authorization", "Bearer " + tempToken)).statusCode());
+
+        // 已鉴权但接口不存在 -> HTTP 404 信封
+        HttpResponse<String> notFound = rawRequest("GET", "/api/erp/not-exists-endpoint", null,
+                Map.of("Authorization", "Bearer " + token));
+        assertEquals(404, notFound.statusCode(), notFound.body());
+    }
+
+    @Test
+    void concurrent_stock_out_and_double_document_actions_are_safe() throws Exception {
+        Map<String, Object> mat = data(json(request("POST", "/api/erp/material/add",
+                "{\"code\":\"M-CC-01\",\"name\":\"并发测试物料\",\"unit\":\"件\",\"price\":10,\"costPrice\":5}")));
+        long matId = asLong(mat.get("id"));
+        Map<String, Object> sup = data(json(request("POST", "/api/erp/supplier/add",
+                "{\"code\":\"S-CC-01\",\"name\":\"并发测试供应商\"}")));
+        long supId = asLong(sup.get("id"));
+        Map<String, Object> wh = data(json(request("POST", "/api/erp/warehouse/add",
+                "{\"code\":\"W-CC-01\",\"name\":\"并发测试仓\"}")));
+        long whId = asLong(wh.get("id"));
+        try {
+            // 1) 并发出库不超卖：库存 10，同时发 20 笔各出 1 -> 只能成功 10 笔，最终库存 0、流水 10 条
+            data(json(request("POST", "/api/erp/inventory/stock-in",
+                    "{\"warehouseId\":" + whId + ",\"materialId\":" + matId + ",\"quantity\":10,\"remark\":\"并发铺底\"}")));
+            List<Map<String, Object>> outResults = runConcurrently(20, i -> json(request("POST", "/api/erp/inventory/stock-out",
+                    "{\"warehouseId\":" + whId + ",\"materialId\":" + matId + ",\"quantity\":1,\"remark\":\"并发扣减\"}")));
+            long outOk = outResults.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count();
+            assertEquals(10, outOk, "并发 20 笔各出 1、库存 10：必须恰好成功 10 笔（不超卖）");
+            assertEquals(0L, stockOf(whId, matId));
+            List<Map<String, Object>> outRecords = data(json(request("GET",
+                    "/api/erp/inventory/records?warehouseId=" + whId + "&materialId=" + matId + "&recordType=OUT", null)));
+            assertEquals(10, outRecords.size(), "每次成功出库恰好一条 OUT 流水");
+
+            // 2) 并发重复收货：只成功一笔，库存只加一次
+            String poBody = "{\"order\":{\"supplierId\":" + supId + ",\"warehouseId\":" + whId + "},"
+                    + "\"items\":[{\"materialId\":" + matId + ",\"quantity\":5,\"unitPrice\":5}]}";
+            Map<String, Object> poDetail = data(json(request("POST", "/api/erp/purchase/add", poBody)));
+            long poId = asLong(((Map<String, Object>) poDetail.get("order")).get("id"));
+            List<Map<String, Object>> receiveResults = runConcurrently(8, i -> json(request("POST",
+                    "/api/erp/purchase/receive?id=" + poId + "&operator=cc", null)));
+            assertEquals(1, receiveResults.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count(),
+                    "并发重复收货只能成功一次");
+            assertEquals(5L, stockOf(whId, matId));
+
+            // 3) 并发重复发货：只成功一笔，库存只扣一次
+            String soBody = "{\"order\":{\"customerName\":\"并发客户\",\"warehouseId\":" + whId + "},"
+                    + "\"items\":[{\"materialId\":" + matId + ",\"quantity\":2}]}";
+            Map<String, Object> soDetail = data(json(request("POST", "/api/erp/sales/add", soBody)));
+            long soId = asLong(((Map<String, Object>) soDetail.get("order")).get("id"));
+            List<Map<String, Object>> shipResults = runConcurrently(8, i -> json(request("POST",
+                    "/api/erp/sales/ship?id=" + soId + "&operator=cc", null)));
+            assertEquals(1, shipResults.stream().filter(r -> Boolean.TRUE.equals(r.get("success"))).count(),
+                    "并发重复发货只能成功一次");
+            assertEquals(3L, stockOf(whId, matId));
+        } finally {
+            cleanupIsolatedData(whId, whId, matId, supId, -1L);
         }
     }
 

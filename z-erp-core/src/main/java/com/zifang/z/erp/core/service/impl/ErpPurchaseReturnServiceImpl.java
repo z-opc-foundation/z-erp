@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpPurchaseReturnDO;
@@ -139,19 +140,27 @@ public class ErpPurchaseReturnServiceImpl implements ErpPurchaseReturnService {
             throw new ErpBusinessException("仅草稿状态的采购退货单可以退货出库，当前状态: " + order.getStatus());
         }
         List<ErpPurchaseReturnItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpPurchaseReturnItemDO>().eq("return_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpPurchaseReturnItemDO>().eq("return_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("采购退货单没有明细，无法退货出库");
+        }
+        Date now = new Date();
+        int updated = returnMapper.update(null, new UpdateWrapper<ErpPurchaseReturnDO>()
+                .eq("id", id)
+                .eq("status", ErpPurchaseReturnDO.STATUS_DRAFT)
+                .set("status", ErpPurchaseReturnDO.STATUS_RETURNED)
+                .set("returned_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购退货单可以退货出库，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpPurchaseReturnItemDO item : items) {
             inventoryService.stockOut(order.getWarehouseId(), item.getMaterialId(), item.getQuantity(),
                     "PURCHASE_RETURN", order.getId(), "采购退货出库 " + order.getReturnNo(), operator);
         }
-        Date now = new Date();
         order.setStatus(ErpPurchaseReturnDO.STATUS_RETURNED);
         order.setReturnedTime(now);
         order.setUpdateTime(now);
-        returnMapper.updateById(order);
         return new ErpPurchaseReturnDetail(order, items);
     }
 
@@ -161,9 +170,17 @@ public class ErpPurchaseReturnServiceImpl implements ErpPurchaseReturnService {
         if (!ErpPurchaseReturnDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的采购退货单可以取消，当前状态: " + order.getStatus());
         }
+        Date now = new Date();
+        int updated = returnMapper.update(null, new UpdateWrapper<ErpPurchaseReturnDO>()
+                .eq("id", id)
+                .eq("status", ErpPurchaseReturnDO.STATUS_DRAFT)
+                .set("status", ErpPurchaseReturnDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购退货单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         order.setStatus(ErpPurchaseReturnDO.STATUS_CANCELLED);
-        order.setUpdateTime(new Date());
-        returnMapper.updateById(order);
+        order.setUpdateTime(now);
         return order;
     }
 
@@ -174,8 +191,23 @@ public class ErpPurchaseReturnServiceImpl implements ErpPurchaseReturnService {
         if (!ErpPurchaseReturnDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的采购退货单可以删除，当前状态: " + order.getStatus());
         }
+        int deleted = returnMapper.delete(new QueryWrapper<ErpPurchaseReturnDO>()
+                .eq("id", id).eq("status", ErpPurchaseReturnDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购退货单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpPurchaseReturnItemDO>().eq("return_id", id));
-        return returnMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpPurchaseReturnDO latest = returnMapper.selectOne(new QueryWrapper<ErpPurchaseReturnDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "采购退货单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpPurchaseReturnDO requireOrder(Long id) {

@@ -36,6 +36,9 @@
 | 总览统计 | `ErpDashboardServiceImpl` · `DashboardController` | 物料/供应商/仓库数、库存总量、低库存预警清单、采购/销售按状态计数与金额、采购/销售退货按状态计数与金额、调拨/盘点按状态计数、出入库总量、最近 5 条流水 |
 | 模块装配 | `ErpAutoConfiguration` · `ErpModuleDataSource` · `ErpTransactionManagerConfig` · `AutoConfiguration.imports` | 宿主无需 `@ComponentScan`；`dataSourceErp` + `sqlSessionFactoryErp` + `transactionManagerErp` + `@MapperScan` |
 | 异常透传 | `ErpExceptionAdvice` | 最高优先级 `@RestControllerAdvice`，`ErpBusinessException` 原样透传 code/message |
+| 管理端鉴权 | `ErpAuthController` · `TokenAuthInterceptor` · `TokenStore` | `POST /api/auth/login`（凭据仅环境变量，fail-closed；常量时间比较；按 IP 限流 5 次/分钟）签发 12h token；`/api/**` 全量校验 `Authorization: Bearer`；`POST /api/auth/logout` 撤销 |
+| 健康检查 | `HealthController` | `GET /health` 免鉴权，校验应用 + 数据库连通性（200 UP / 503 DOWN），供 Docker HEALTHCHECK 与负载均衡探活 |
+| 并发安全 | `ErpInventoryServiceImpl` · 各单据 Service | 库存变更先锁物料行再锁定读库存行（`FOR UPDATE`），并发出库不超卖、首次入库不重复插行；采购收货/销售发货/采购退货/销售退货/调拨/盘点完成/取消/删除均为条件更新（CAS）+ 事务，并发重复操作只有一笔成功，库存与流水随事务整体回滚 |
 
 ---
 
@@ -79,7 +82,17 @@ mvn -DskipTests package
 java -jar z-erp-admin/target/z-erp-admin-1.0.0.jar
 ```
 
-访问 `http://localhost:8085/z-erp/`。环境变量：`ZERP_DB_HOST/PORT/NAME/USER/PASSWORD`（默认 `127.0.0.1:3306/z_erp root 空密码`）。
+访问 `http://localhost:8085/z-erp/`。
+
+**环境变量（上线必配）**：
+
+| 变量 | 说明 |
+|------|------|
+| `ZERP_ADMIN_USERNAME` / `ZERP_ADMIN_PASSWORD` | 管理端登录账号/口令。**未配置时登录接口 fail-closed（返回 503 拒绝登录）**；仓库内不落任何默认口令 |
+| `ZERP_DB_HOST/PORT/NAME/USER/PASSWORD` | 数据源（默认 `127.0.0.1:3306/z_erp root 空密码`） |
+| `ZEXT_ADMIN_ENABLED` / `ZEXT_CONSOLE_ENABLED` / `ZEXT_PRESET_ENABLED` | 默认 `false`（z-ext 嵌入管理面/控制台注册/扩展点关闭，避免生产暴露未鉴权端点；非必要不要打开） |
+
+健康检查：`GET /health`（免鉴权，返回 `{"app":"z-erp","status":"UP","db":"UP"}`，数据库不可达时 503）；Dockerfile `HEALTHCHECK` 已指向 `/health`。
 
 ### 3. 本地开发
 
@@ -93,7 +106,14 @@ cd ../z-erp-suit && npm install --registry=https://registry.npmjs.org && npx vit
 # 访问 http://localhost:3019/z-erp/
 ```
 
-suit 登录页为构建期 mock 门闩：`VITE_MOCK_USER=admin VITE_MOCK_PASSWORD=admin npx vite` 开启，未配置则恒不接受登录（待 SSO 接入）。
+登录走真实后端接口：登录页 `POST /api/auth/login` → 后端校验 `ZERP_ADMIN_USERNAME/PASSWORD` 并签发 token（前端不再有 mock 登录开关）。本地跑后端时同样需要通过环境变量提供账号：
+
+```bash
+export ZERP_ADMIN_USERNAME=admin ZERP_ADMIN_PASSWORD='<本地口令>'
+mvn -pl z-erp-admin -am spring-boot:run -DskipTests
+```
+
+token 存 `localStorage.token`，所有 `/api/**` 自动带 `Authorization: Bearer`；任一接口返回 HTTP 401（token 过期/无效）时自动清登录态并跳回 `/z-erp/login`。
 
 ### 4. 测试
 
@@ -101,7 +121,7 @@ suit 登录页为构建期 mock 门闩：`VITE_MOCK_USER=admin VITE_MOCK_PASSWOR
 mvn test   # z-erp-admin 的 ErpIsolatedWriteChainTest：H2 内存库 + 真实 HTTP 全链路
 ```
 
-测试覆盖：建物料/供应商/仓库 → 采购下单 → 收货入库（库存 + IN 流水）→ 销售下单 → 发货扣减（OUT 流水）→ 库存不足发货被拒且订单保持 DRAFT → 多行部分不足整体回滚 → 取消/删除草稿 → 总览统计 → 手工出库/仓库删除保护。
+测试覆盖：登录鉴权（无 token 401、伪造 token 401、错口令 401、同 IP 5 次失败限流 429、登出失效、未知 API 404）、`/health`、建物料/供应商/仓库 → 采购下单 → 收货入库（库存 + IN 流水）→ 销售下单 → 发货扣减（OUT 流水）→ 库存不足发货被拒且订单保持 DRAFT → 多行部分不足整体回滚 → 取消/删除草稿 → 总览统计 → 手工出库/仓库删除保护 → 采购退货/销售退货/调拨/盘点链路 → 并发出库不超卖（20 并发出 1、库存 10 恰好成功 10 笔）→ 并发重复收货/发货只成功一笔。
 
 ---
 

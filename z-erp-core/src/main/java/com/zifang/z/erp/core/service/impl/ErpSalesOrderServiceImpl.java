@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpSalesItemDO;
@@ -133,19 +134,28 @@ public class ErpSalesOrderServiceImpl implements ErpSalesOrderService {
             throw new ErpBusinessException("仅草稿状态的销售单可以发货，当前状态: " + order.getStatus());
         }
         List<ErpSalesItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpSalesItemDO>().eq("order_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpSalesItemDO>().eq("order_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("销售单没有明细，无法发货");
+        }
+        // 先 CAS 抢占状态（行锁串行化）：并发重复发货只有一笔能成功，避免重复扣库存
+        Date now = new Date();
+        int updated = orderMapper.update(null, new UpdateWrapper<ErpSalesOrderDO>()
+                .eq("id", id)
+                .eq("status", ErpSalesOrderDO.STATUS_DRAFT)
+                .set("status", ErpSalesOrderDO.STATUS_SHIPPED)
+                .set("shipped_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售单可以发货，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpSalesItemDO item : items) {
             inventoryService.stockOut(order.getWarehouseId(), item.getMaterialId(), item.getQuantity(),
                     "SALE", order.getId(), "销售发货 " + order.getOrderNo(), operator);
         }
-        Date now = new Date();
         order.setStatus(ErpSalesOrderDO.STATUS_SHIPPED);
         order.setShippedTime(now);
         order.setUpdateTime(now);
-        orderMapper.updateById(order);
         return new ErpSalesOrderDetail(order, items);
     }
 
@@ -155,9 +165,17 @@ public class ErpSalesOrderServiceImpl implements ErpSalesOrderService {
         if (!ErpSalesOrderDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的销售单可以取消，当前状态: " + order.getStatus());
         }
+        Date now = new Date();
+        int updated = orderMapper.update(null, new UpdateWrapper<ErpSalesOrderDO>()
+                .eq("id", id)
+                .eq("status", ErpSalesOrderDO.STATUS_DRAFT)
+                .set("status", ErpSalesOrderDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         order.setStatus(ErpSalesOrderDO.STATUS_CANCELLED);
-        order.setUpdateTime(new Date());
-        orderMapper.updateById(order);
+        order.setUpdateTime(now);
         return order;
     }
 
@@ -168,8 +186,23 @@ public class ErpSalesOrderServiceImpl implements ErpSalesOrderService {
         if (!ErpSalesOrderDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的销售单可以删除，当前状态: " + order.getStatus());
         }
+        int deleted = orderMapper.delete(new QueryWrapper<ErpSalesOrderDO>()
+                .eq("id", id).eq("status", ErpSalesOrderDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的销售单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpSalesItemDO>().eq("order_id", id));
-        return orderMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpSalesOrderDO latest = orderMapper.selectOne(new QueryWrapper<ErpSalesOrderDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "销售单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpSalesOrderDO requireOrder(Long id) {

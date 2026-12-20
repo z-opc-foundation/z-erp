@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpPurchaseItemDO;
@@ -141,19 +142,28 @@ public class ErpPurchaseOrderServiceImpl implements ErpPurchaseOrderService {
             throw new ErpBusinessException("仅草稿状态的采购单可以收货，当前状态: " + order.getStatus());
         }
         List<ErpPurchaseItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpPurchaseItemDO>().eq("order_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpPurchaseItemDO>().eq("order_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("采购单没有明细，无法收货");
+        }
+        // 先 CAS 抢占状态（行锁串行化）：并发重复收货只有一笔能更新成功，失败方拿到最新状态报错
+        Date now = new Date();
+        int updated = orderMapper.update(null, new UpdateWrapper<ErpPurchaseOrderDO>()
+                .eq("id", id)
+                .eq("status", ErpPurchaseOrderDO.STATUS_DRAFT)
+                .set("status", ErpPurchaseOrderDO.STATUS_RECEIVED)
+                .set("received_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购单可以收货，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpPurchaseItemDO item : items) {
             inventoryService.stockIn(order.getWarehouseId(), item.getMaterialId(), item.getQuantity(),
                     "PURCHASE", order.getId(), "采购收货 " + order.getOrderNo(), operator);
         }
-        Date now = new Date();
         order.setStatus(ErpPurchaseOrderDO.STATUS_RECEIVED);
         order.setReceivedTime(now);
         order.setUpdateTime(now);
-        orderMapper.updateById(order);
         return new ErpPurchaseOrderDetail(order, items);
     }
 
@@ -163,9 +173,17 @@ public class ErpPurchaseOrderServiceImpl implements ErpPurchaseOrderService {
         if (!ErpPurchaseOrderDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的采购单可以取消，当前状态: " + order.getStatus());
         }
+        Date now = new Date();
+        int updated = orderMapper.update(null, new UpdateWrapper<ErpPurchaseOrderDO>()
+                .eq("id", id)
+                .eq("status", ErpPurchaseOrderDO.STATUS_DRAFT)
+                .set("status", ErpPurchaseOrderDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         order.setStatus(ErpPurchaseOrderDO.STATUS_CANCELLED);
-        order.setUpdateTime(new Date());
-        orderMapper.updateById(order);
+        order.setUpdateTime(now);
         return order;
     }
 
@@ -176,8 +194,24 @@ public class ErpPurchaseOrderServiceImpl implements ErpPurchaseOrderService {
         if (!ErpPurchaseOrderDO.STATUS_DRAFT.equals(order.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的采购单可以删除，当前状态: " + order.getStatus());
         }
+        // 条件删除：仅草稿可删；并发收货/取消时只有一方成功
+        int deleted = orderMapper.delete(new QueryWrapper<ErpPurchaseOrderDO>()
+                .eq("id", id).eq("status", ErpPurchaseOrderDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的采购单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpPurchaseItemDO>().eq("order_id", id));
-        return orderMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpPurchaseOrderDO latest = orderMapper.selectOne(new QueryWrapper<ErpPurchaseOrderDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "采购单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpPurchaseOrderDO requireOrder(Long id) {

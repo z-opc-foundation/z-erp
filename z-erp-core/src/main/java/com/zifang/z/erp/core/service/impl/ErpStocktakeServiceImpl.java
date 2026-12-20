@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpInventoryDO;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
@@ -162,6 +163,14 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
             throw new ErpBusinessException("盘点明细不能为空");
         }
         Date now = new Date();
+        // 条件更新占住盘点单行锁（仅草稿可改）：与“完成盘点 / 取消”互斥串行
+        int touched = stocktakeMapper.update(null, new UpdateWrapper<ErpStocktakeDO>()
+                .eq("id", id)
+                .eq("status", ErpStocktakeDO.STATUS_DRAFT)
+                .set("update_time", now));
+        if (touched == 0) {
+            throw new ErpBusinessException("仅草稿状态的盘点单可以录入实盘数，当前状态: " + latestStatusForUpdate(id));
+        }
         for (int i = 0; i < items.size(); i++) {
             ErpStocktakeItemCommand cmd = items.get(i);
             if (cmd == null || cmd.getMaterialId() == null) {
@@ -180,7 +189,6 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
             itemMapper.updateById(item);
         }
         stocktake.setUpdateTime(now);
-        stocktakeMapper.updateById(stocktake);
         List<ErpStocktakeItemDO> persisted = itemMapper.selectList(
                 new QueryWrapper<ErpStocktakeItemDO>().eq("stocktake_id", id).orderByAsc("id"));
         return new ErpStocktakeDetail(stocktake, persisted);
@@ -194,9 +202,19 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
             throw new ErpBusinessException("仅草稿状态的盘点单可以完成盘点，当前状态: " + stocktake.getStatus());
         }
         List<ErpStocktakeItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpStocktakeItemDO>().eq("stocktake_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpStocktakeItemDO>().eq("stocktake_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("盘点单没有明细，无法完成盘点");
+        }
+        Date now = new Date();
+        int updated = stocktakeMapper.update(null, new UpdateWrapper<ErpStocktakeDO>()
+                .eq("id", id)
+                .eq("status", ErpStocktakeDO.STATUS_DRAFT)
+                .set("status", ErpStocktakeDO.STATUS_DONE)
+                .set("done_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的盘点单可以完成盘点，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpStocktakeItemDO item : items) {
             BigDecimal diff = nvl(item.getDiffQty());
@@ -208,11 +226,9 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
                         "STOCKTAKE", stocktake.getId(), "盘亏出库 " + stocktake.getStocktakeNo(), operator);
             }
         }
-        Date now = new Date();
         stocktake.setStatus(ErpStocktakeDO.STATUS_DONE);
         stocktake.setDoneTime(now);
         stocktake.setUpdateTime(now);
-        stocktakeMapper.updateById(stocktake);
         return new ErpStocktakeDetail(stocktake, items);
     }
 
@@ -222,9 +238,17 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
         if (!ErpStocktakeDO.STATUS_DRAFT.equals(stocktake.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的盘点单可以取消，当前状态: " + stocktake.getStatus());
         }
+        Date now = new Date();
+        int updated = stocktakeMapper.update(null, new UpdateWrapper<ErpStocktakeDO>()
+                .eq("id", id)
+                .eq("status", ErpStocktakeDO.STATUS_DRAFT)
+                .set("status", ErpStocktakeDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的盘点单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         stocktake.setStatus(ErpStocktakeDO.STATUS_CANCELLED);
-        stocktake.setUpdateTime(new Date());
-        stocktakeMapper.updateById(stocktake);
+        stocktake.setUpdateTime(now);
         return stocktake;
     }
 
@@ -235,8 +259,23 @@ public class ErpStocktakeServiceImpl implements ErpStocktakeService {
         if (!ErpStocktakeDO.STATUS_DRAFT.equals(stocktake.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的盘点单可以删除，当前状态: " + stocktake.getStatus());
         }
+        int deleted = stocktakeMapper.delete(new QueryWrapper<ErpStocktakeDO>()
+                .eq("id", id).eq("status", ErpStocktakeDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的盘点单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpStocktakeItemDO>().eq("stocktake_id", id));
-        return stocktakeMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpStocktakeDO latest = stocktakeMapper.selectOne(new QueryWrapper<ErpStocktakeDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "盘点单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpStocktakeDO requireStocktake(Long id) {

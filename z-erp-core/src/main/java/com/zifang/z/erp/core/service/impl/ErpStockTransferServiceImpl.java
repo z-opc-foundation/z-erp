@@ -1,6 +1,7 @@
 package com.zifang.z.erp.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.zifang.z.erp.core.common.exception.ErpBusinessException;
 import com.zifang.z.erp.core.domain.entity.ErpMaterialDO;
 import com.zifang.z.erp.core.domain.entity.ErpStockTransferDO;
@@ -127,9 +128,19 @@ public class ErpStockTransferServiceImpl implements ErpStockTransferService {
             throw new ErpBusinessException("仅草稿状态的调拨单可以完成调拨，当前状态: " + transfer.getStatus());
         }
         List<ErpStockTransferItemDO> items = itemMapper.selectList(
-                new QueryWrapper<ErpStockTransferItemDO>().eq("transfer_id", id).orderByAsc("id"));
+                new QueryWrapper<ErpStockTransferItemDO>().eq("transfer_id", id).orderByAsc("material_id"));
         if (items == null || items.isEmpty()) {
             throw new ErpBusinessException("调拨单没有明细，无法完成调拨");
+        }
+        Date now = new Date();
+        int updated = transferMapper.update(null, new UpdateWrapper<ErpStockTransferDO>()
+                .eq("id", id)
+                .eq("status", ErpStockTransferDO.STATUS_DRAFT)
+                .set("status", ErpStockTransferDO.STATUS_DONE)
+                .set("transferred_time", now)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的调拨单可以完成调拨，当前状态: " + latestStatusForUpdate(id));
         }
         for (ErpStockTransferItemDO item : items) {
             inventoryService.stockOut(transfer.getFromWarehouseId(), item.getMaterialId(), item.getQuantity(),
@@ -137,11 +148,9 @@ public class ErpStockTransferServiceImpl implements ErpStockTransferService {
             inventoryService.stockIn(transfer.getToWarehouseId(), item.getMaterialId(), item.getQuantity(),
                     "TRANSFER", transfer.getId(), "调拨入库 " + transfer.getTransferNo(), operator);
         }
-        Date now = new Date();
         transfer.setStatus(ErpStockTransferDO.STATUS_DONE);
         transfer.setTransferredTime(now);
         transfer.setUpdateTime(now);
-        transferMapper.updateById(transfer);
         return new ErpStockTransferDetail(transfer, items);
     }
 
@@ -151,9 +160,17 @@ public class ErpStockTransferServiceImpl implements ErpStockTransferService {
         if (!ErpStockTransferDO.STATUS_DRAFT.equals(transfer.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的调拨单可以取消，当前状态: " + transfer.getStatus());
         }
+        Date now = new Date();
+        int updated = transferMapper.update(null, new UpdateWrapper<ErpStockTransferDO>()
+                .eq("id", id)
+                .eq("status", ErpStockTransferDO.STATUS_DRAFT)
+                .set("status", ErpStockTransferDO.STATUS_CANCELLED)
+                .set("update_time", now));
+        if (updated == 0) {
+            throw new ErpBusinessException("仅草稿状态的调拨单可以取消，当前状态: " + latestStatusForUpdate(id));
+        }
         transfer.setStatus(ErpStockTransferDO.STATUS_CANCELLED);
-        transfer.setUpdateTime(new Date());
-        transferMapper.updateById(transfer);
+        transfer.setUpdateTime(now);
         return transfer;
     }
 
@@ -164,8 +181,23 @@ public class ErpStockTransferServiceImpl implements ErpStockTransferService {
         if (!ErpStockTransferDO.STATUS_DRAFT.equals(transfer.getStatus())) {
             throw new ErpBusinessException("仅草稿状态的调拨单可以删除，当前状态: " + transfer.getStatus());
         }
+        int deleted = transferMapper.delete(new QueryWrapper<ErpStockTransferDO>()
+                .eq("id", id).eq("status", ErpStockTransferDO.STATUS_DRAFT));
+        if (deleted == 0) {
+            throw new ErpBusinessException("仅草稿状态的调拨单可以删除，当前状态: " + latestStatusForUpdate(id));
+        }
         itemMapper.delete(new QueryWrapper<ErpStockTransferItemDO>().eq("transfer_id", id));
-        return transferMapper.deleteById(id) > 0;
+        return true;
+    }
+
+
+    /** 锁定读最新状态（避免 REPEATABLE_READ 旧快照读出过期状态用于报错文案）。 */
+    private String latestStatusForUpdate(Long id) {
+        ErpStockTransferDO latest = transferMapper.selectOne(new QueryWrapper<ErpStockTransferDO>().eq("id", id).last("FOR UPDATE"));
+        if (latest == null) {
+            throw new ErpBusinessException(404, "调拨单不存在: " + id);
+        }
+        return latest.getStatus();
     }
 
     private ErpStockTransferDO requireTransfer(Long id) {

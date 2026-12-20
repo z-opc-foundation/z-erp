@@ -34,7 +34,7 @@ import { routes, componentVersion } from '@yuku123/z-erp-component/pages';
 
 ## API 客户端
 
-所有请求走 `@yuku123/z-frontend-common` 的 `createRequest({ baseURL: '/api' })`，自动解包 `{code, success, message, data}` 信封并携带 `Authorization: Bearer <token>`。
+所有请求走 `@yuku123/z-frontend-common` 的 `createRequest({ baseURL: '/api', unauthorizedRedirect })`（`unauthorizedRedirect` 按 `BASE_URL` 前缀指向 `/z-erp/login`），自动解包 `{code, success, message, data}` 信封并携带 `Authorization: Bearer <token>`；HTTP 401 时清登录态并跳回登录页。登录页走真实后端 `POST /api/auth/login`（返回 `{token, user}`），无 mock 登录开关。
 
 | 导出 | 说明 |
 | --- | --- |

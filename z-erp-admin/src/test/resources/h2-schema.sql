@@ -204,3 +204,15 @@ CREATE TABLE IF NOT EXISTS z_erp_stocktake_item (
     diff_qty DECIMAL(18, 2),
     create_time DATETIME
 );
+
+-- 与 deploy init/schema.sql 对齐的唯一键（并发安全：库存唯一维度/编码/单号）
+ALTER TABLE z_erp_material ADD CONSTRAINT IF NOT EXISTS uk_material_code UNIQUE (code);
+ALTER TABLE z_erp_supplier ADD CONSTRAINT IF NOT EXISTS uk_supplier_code UNIQUE (code);
+ALTER TABLE z_erp_warehouse ADD CONSTRAINT IF NOT EXISTS uk_warehouse_code UNIQUE (code);
+ALTER TABLE z_erp_inventory ADD CONSTRAINT IF NOT EXISTS uk_inventory_warehouse_material UNIQUE (warehouse_id, material_id);
+ALTER TABLE z_erp_purchase_order ADD CONSTRAINT IF NOT EXISTS uk_purchase_order_no UNIQUE (order_no);
+ALTER TABLE z_erp_sales_order ADD CONSTRAINT IF NOT EXISTS uk_sales_order_no UNIQUE (order_no);
+ALTER TABLE z_erp_purchase_return ADD CONSTRAINT IF NOT EXISTS uk_purchase_return_no UNIQUE (return_no);
+ALTER TABLE z_erp_sales_return ADD CONSTRAINT IF NOT EXISTS uk_sales_return_no UNIQUE (return_no);
+ALTER TABLE z_erp_stock_transfer ADD CONSTRAINT IF NOT EXISTS uk_stock_transfer_no UNIQUE (transfer_no);
+ALTER TABLE z_erp_stocktake ADD CONSTRAINT IF NOT EXISTS uk_stocktake_no UNIQUE (stocktake_no);

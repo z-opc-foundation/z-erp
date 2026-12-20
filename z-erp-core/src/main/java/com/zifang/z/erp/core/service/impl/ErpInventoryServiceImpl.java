@@ -11,6 +11,7 @@ import com.zifang.z.erp.core.domain.mapper.ErpStockRecordMapper;
 import com.zifang.z.erp.core.domain.mapper.ErpWarehouseMapper;
 import com.zifang.z.erp.core.service.ErpInventoryService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
@@ -20,6 +21,8 @@ import java.util.List;
 
 /**
  * 库存服务实现：入库/出库均写库存流水并维护 beforeQty/afterQty.
+ * 并发安全：先锁物料行串行化同物料库存变更，再以锁定读当前库存行（含库存不足校验），
+ * 保证并发出库不超卖、首次入库不产生重复库存行；调用方事务回滚时库存与流水一并回滚。
  */
 @Service
 public class ErpInventoryServiceImpl implements ErpInventoryService {
@@ -65,6 +68,7 @@ public class ErpInventoryServiceImpl implements ErpInventoryService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerErp", rollbackFor = Exception.class)
     public ErpInventoryDO stockIn(Long warehouseId, Long materialId, BigDecimal quantity,
                                   String refType, Long refId, String remark, String operator) {
         validateStockArgs(warehouseId, materialId, quantity);
@@ -72,25 +76,27 @@ public class ErpInventoryServiceImpl implements ErpInventoryService {
     }
 
     @Override
+    @Transactional(transactionManager = "transactionManagerErp", rollbackFor = Exception.class)
     public ErpInventoryDO stockOut(Long warehouseId, Long materialId, BigDecimal quantity,
                                    String refType, Long refId, String remark, String operator) {
         validateStockArgs(warehouseId, materialId, quantity);
-        ErpInventoryDO inv = getByWarehouseAndMaterial(warehouseId, materialId);
-        BigDecimal current = inv == null ? BigDecimal.ZERO : nvl(inv.getQuantity());
-        if (current.compareTo(quantity) < 0) {
-            ErpMaterialDO material = materialMapper.selectById(materialId);
-            String label = material == null ? String.valueOf(materialId) : material.getName();
-            throw new ErpBusinessException("库存不足：物料[" + label + "] 当前库存 " + current.stripTrailingZeros().toPlainString()
-                    + "，本次需要 " + quantity.stripTrailingZeros().toPlainString());
-        }
         return doStockChange(warehouseId, materialId, quantity, "OUT", refType, refId, remark, operator);
     }
 
     private ErpInventoryDO doStockChange(Long warehouseId, Long materialId, BigDecimal quantity, String recordType,
                                          String refType, Long refId, String remark, String operator) {
-        ErpInventoryDO inv = getByWarehouseAndMaterial(warehouseId, materialId);
+        // 1) 物料行锁：同物料库存变更串行化（库存行不存在时也能互斥，避免并发首次入库重复插行）
+        materialMapper.selectIdForUpdate(materialId);
+        // 2) 锁定读当前库存（锁定读绕过 REPEATABLE_READ 旧快照，拿到最新已提交值）
+        ErpInventoryDO inv = inventoryMapper.selectForUpdate(warehouseId, materialId);
         Date now = new Date();
         BigDecimal before = inv == null ? BigDecimal.ZERO : nvl(inv.getQuantity());
+        if ("OUT".equals(recordType) && before.compareTo(quantity) < 0) {
+            ErpMaterialDO material = materialMapper.selectById(materialId);
+            String label = material == null ? String.valueOf(materialId) : material.getName();
+            throw new ErpBusinessException("库存不足：物料[" + label + "] 当前库存 " + before.stripTrailingZeros().toPlainString()
+                    + "，本次需要 " + quantity.stripTrailingZeros().toPlainString());
+        }
         BigDecimal after = "IN".equals(recordType) ? before.add(quantity) : before.subtract(quantity);
 
         if (inv == null) {

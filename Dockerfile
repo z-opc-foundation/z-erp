@@ -18,7 +18,8 @@ ENV SERVER_PORT=8080
 
 EXPOSE 8080
 
+# 健康检查：/health 校验应用 + 数据库连通性（免鉴权，返回 200 UP / 503 DOWN）
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD wget -q -O- http://127.0.0.1:8080/doc.html || exit 1
+  CMD wget -q -O- http://127.0.0.1:8080/health || exit 1
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
