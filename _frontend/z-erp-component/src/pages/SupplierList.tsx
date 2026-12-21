@@ -108,7 +108,7 @@ const SupplierList: React.FC = () => {
                             onChange={(v) => setFilters((f) => ({ ...f, status: v }))}
                         />
                         <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>刷新</Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增供应商</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增</Button>
                     </Space>
                 }
             >
